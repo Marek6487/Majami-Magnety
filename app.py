@@ -320,7 +320,7 @@ def render_multi_page_a4_pdf(all_items: list[dict], summary_names: list[str]) ->
 
 
 # --- HLAVNÉ ROZHRANIE ---
-st.title("🧲 Majami Magnet – Rýchla objednávka a tlač magnetiek")
+st.title("🧲 Majami studio – Rýchla objednávka a tlač magnetiek")
 
 tab_customer, tab_admin = st.tabs(["📱 Zákazník ", "🖨️ Obsluha & Tlač "])
 
