@@ -107,45 +107,43 @@ def calculate_order_total(total_qty: int) -> dict:
 def render_price_table_html(lang: str) -> str:
     if lang == "en":
         rows = [
-            ("1 pc", "€3.50", "€3.50 / pc"),
-            ("3 pcs", "€10.00", "€3.33 / pc"),
-            ("from 5 pcs", "€3.00 / pc", "5 pcs = €15.00"),
-            ("from 10 pcs", "€2.50 / pc", "10 pcs = €25.00"),
-            ("from 40 pcs", "€2.00 / pc", "40 pcs = €80.00"),
+            ("1 pc", "€3.50"),
+            ("from 3 pcs", "€10.00 (3 pcs) / €3.33 / pc"),
+            ("from 5 pcs", "€3.00 / pc"),
+            ("from 10 pcs", "€2.50 / pc"),
+            ("from 40 pcs", "€2.00 / pc"),
         ]
-        ship_line = "<strong>Shipping:</strong> €3.50 &nbsp;|&nbsp; <strong>Free over €50.00</strong> &nbsp;|&nbsp; <strong>Bulk / in-person pickup:</strong> individual price"
-        hdr_qty, hdr_price, hdr_note = "Quantity", "Price", "Example / Note"
+        ship_line = "<strong>Shipping:</strong> €3.50 (free over €50.00)<br><strong>Larger orders:</strong> individual price"
+        hdr_qty, hdr_price = "Quantity", "Price"
     else:
         rows = [
-            ("1 ks", "3,50 €", "3,50 € / ks"),
-            ("3 ks", "10,00 €", "3,33 € / ks"),
-            ("od 5 ks", "3,00 € / ks", "5 ks = 15,00 €"),
-            ("od 10 ks", "2,50 € / ks", "10 ks = 25,00 €"),
-            ("od 40 ks", "2,00 € / ks", "40 ks = 80,00 €"),
+            ("1 ks", "3,50 €"),
+            ("od 3 ks", "10,00 € (3 ks) / 3,33 € / ks"),
+            ("od 5 ks", "3,00 € / ks"),
+            ("od 10 ks", "2,50 € / ks"),
+            ("od 40 ks", "2,00 € / ks"),
         ]
-        ship_line = "<strong>Poštovné:</strong> 3,50 € &nbsp;|&nbsp; <strong>Nad 50,00 € zadarmo</strong> &nbsp;|&nbsp; <strong>Vecný odber:</strong> cena individuálna"
-        hdr_qty, hdr_price, hdr_note = "Počet", "Cena", "Orientačne"
+        ship_line = "<strong>Poštovné:</strong> 3,50 € (nad 50,00 € zadarmo)<br><strong>Väčší odber:</strong> cena individuálna"
+        hdr_qty, hdr_price = "Počet", "Cena"
 
     tr_html = "".join(
-        f"<tr><td style='padding:6px 10px;border-bottom:1px solid #e6ebf2;font-weight:600;'>{q}</td>"
-        f"<td style='padding:6px 10px;border-bottom:1px solid #e6ebf2;font-weight:700;color:#1b365d;'>{p}</td>"
-        f"<td style='padding:6px 10px;border-bottom:1px solid #e6ebf2;color:#4a5568;'>{u}</td></tr>"
-        for q, p, u in rows
+        f"<tr><td style='padding:6px 12px;border-bottom:1px solid rgba(148,163,184,0.28);font-weight:600;white-space:nowrap;'>{q}</td>"
+        f"<td style='padding:6px 12px;border-bottom:1px solid rgba(148,163,184,0.28);font-weight:700;'>{p}</td></tr>"
+        for q, p in rows
     )
 
     return f"""
-    <div style="background:#f8fafc;border:1px solid #dce3ec;border-radius:10px;padding:12px 14px;margin-top:4px;">
+    <div style="display:inline-block;width:100%;max-width:380px;background:rgba(148,163,184,0.10);border:1px solid rgba(148,163,184,0.35);border-radius:10px;padding:10px 12px;margin-top:4px;">
       <table style="width:100%;border-collapse:collapse;font-size:0.94rem;">
         <thead>
-          <tr style="background:#eef3f9;text-align:left;">
-            <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_qty}</th>
-            <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_price}</th>
-            <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_note}</th>
+          <tr style="background:rgba(148,163,184,0.18);text-align:left;">
+            <th style="padding:6px 12px;border-bottom:2px solid rgba(148,163,184,0.45);">{hdr_qty}</th>
+            <th style="padding:6px 12px;border-bottom:2px solid rgba(148,163,184,0.45);">{hdr_price}</th>
           </tr>
         </thead>
         <tbody>{tr_html}</tbody>
       </table>
-      <div style="margin-top:10px;padding-top:8px;font-size:0.88rem;color:#1e293b;line-height:1.45;">
+      <div style="margin-top:8px;padding-top:6px;font-size:0.88rem;line-height:1.45;">
         {ship_line}
       </div>
     </div>
@@ -195,13 +193,13 @@ TEXTS = {
         "summary_magnets": "Magnetky ({pcs} ks)",
         "delivery_label": "Spôsob prevzatia",
         "delivery_post": "Poštou (3,50 €, nad 50,00 € zadarmo)",
-        "delivery_pickup": "Vecný odber (cena individuálna)",
+        "delivery_pickup": "Väčší odber (cena individuálna)",
         "summary_shipping": "Poštovné",
         "summary_free_shipping": "Zadarmo (nad 50,00 €)",
         "summary_individual": "Individuálna",
         "summary_total": "Výsledná suma na úhradu",
         "free_shipping_banner": "🎉 Máte objednávku nad 50,00 € – poštovné máte zadarmo a nezapočítava sa do výslednej sumy.",
-        "pickup_banner": "🤝 Pri vecnom odbere je cena individuálna – dohodneme ju priamo s vami.",
+        "pickup_banner": "🤝 Pri väčšom odbere je cena individuálna – dohodneme ju priamo s vami.",
         "contact_header": "**Údaje pre odoslanie a kontakt:**",
         "name_label": "Meno a priezvisko *",
         "name_ph": "napr. Ján Novák",
@@ -598,12 +596,39 @@ with col_head_lang:
 T = TEXTS[selected_lang]
 
 with col_head_title:
-    _logo_path = BASE_DIR / "logo_majami_studio.jpg"
-    if _logo_path.exists():
-        st.image(str(_logo_path), width=320)
+    import base64
+    _logo_png = BASE_DIR / "logo_majami_studio.png"
+    _logo_jpg = BASE_DIR / "logo_majami_studio.jpg"
+    _chosen_logo = _logo_png if _logo_png.exists() else _logo_jpg
+    if _chosen_logo.exists():
+        _b64 = base64.b64encode(_chosen_logo.read_bytes()).decode("ascii")
+        _mime = "image/png" if _chosen_logo.suffix.lower() == ".png" else "image/jpeg"
+        st.markdown(
+            f"""
+            <style>
+            .majami-logo-img {{
+                width: 320px;
+                max-width: 100%;
+                height: auto;
+                display: block;
+                margin-bottom: 4px;
+            }}
+            @media (prefers-color-scheme: dark) {{
+                .majami-logo-img {{
+                    filter: brightness(0) invert(1);
+                }}
+            }}
+            [data-theme="dark"] .majami-logo-img {{
+                filter: brightness(0) invert(1);
+            }}
+            </style>
+            <img src="data:{_mime};base64,{_b64}" alt="Majami studio" class="majami-logo-img" />
+            """,
+            unsafe_allow_html=True,
+        )
     else:
         st.markdown("### Majami studio")
-    st.markdown(f"<div style='font-size:1.05rem;font-weight:500;margin-top:-6px;margin-bottom:4px;'>{T['app_subtitle']}</div>", unsafe_allow_html=True)
+    st.markdown(f"<div style='font-size:1.05rem;font-weight:500;margin-top:-2px;margin-bottom:6px;'>{T['app_subtitle']}</div>", unsafe_allow_html=True)
 
 # CSS: zarovná záložku "Tlač" na pravý okraj riadku so záložkami
 st.markdown(
@@ -955,9 +980,8 @@ with tab_customer:
         st.markdown(
             f"""
             <div style="
-                background-color: #F0F6FF;
-                border-left: 4px solid #2B6CB0;
-                color: #1A365D;
+                background-color: rgba(43, 108, 176, 0.14);
+                border-left: 4px solid #3B82F6;
                 padding: 11px 14px;
                 border-radius: 6px;
                 font-size: 0.94rem;
