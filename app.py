@@ -41,6 +41,8 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).parent
+FONT_PATH = BASE_DIR / "ARIAL.TTF"
+FONT_SIZE = 28
 ORDERS_DIR = BASE_DIR / "objednavky"
 ORDERS_DIR.mkdir(exist_ok=True)
 
