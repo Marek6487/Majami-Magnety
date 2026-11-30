@@ -103,6 +103,62 @@ def calculate_order_total(total_qty: int) -> dict:
         "grand_total_eur": grand_total_eur,
     }
 
+
+def render_price_table_html(lang: str) -> str:
+    if lang == "en":
+        rows = [
+            ("1 pc", "€3.50", "€3.50 / pc"),
+            ("3 pcs", "€10.00", "€3.33 / pc"),
+            ("4 pcs", "€13.20", "€3.30 / pc"),
+            ("5 pcs", "€15.00", "€3.00 / pc"),
+            ("6 pcs", "€18.00", "€3.00 / pc"),
+            ("8 pcs", "€24.00", "€3.00 / pc"),
+            ("10 pcs", "€25.00", "€2.50 / pc"),
+            ("15 pcs", "€37.50", "€2.50 / pc"),
+            ("40 pcs", "€80.00", "€2.00 / pc"),
+        ]
+        ship_line = "<strong>Shipping:</strong> €3.50 &nbsp;|&nbsp; <strong>Free over €50.00</strong> &nbsp;|&nbsp; <strong>Bulk / in-person pickup:</strong> individual price"
+        hdr_qty, hdr_price, hdr_unit = "Quantity", "Price", "Unit price"
+    else:
+        rows = [
+            ("1 ks", "3,50 €", "3,50 € / ks"),
+            ("3 ks", "10,00 €", "3,33 € / ks"),
+            ("4 ks", "13,20 €", "3,30 € / ks"),
+            ("5 ks", "15,00 €", "3,00 € / ks"),
+            ("6 ks", "18,00 €", "3,00 € / ks"),
+            ("8 ks", "24,00 €", "3,00 € / ks"),
+            ("10 ks", "25,00 €", "2,50 € / ks"),
+            ("15 ks", "37,50 €", "2,50 € / ks"),
+            ("40 ks", "80,00 €", "2,00 € / ks"),
+        ]
+        ship_line = "<strong>Poštovné:</strong> 3,50 € &nbsp;|&nbsp; <strong>Nad 50,00 € zadarmo</strong> &nbsp;|&nbsp; <strong>Vecný odber:</strong> cena individuálna"
+        hdr_qty, hdr_price, hdr_unit = "Počet", "Cena spolu", "Cena za kus"
+
+    tr_html = "".join(
+        f"<tr><td style='padding:6px 10px;border-bottom:1px solid #e6ebf2;font-weight:600;'>{q}</td>"
+        f"<td style='padding:6px 10px;border-bottom:1px solid #e6ebf2;font-weight:700;color:#1b365d;'>{p}</td>"
+        f"<td style='padding:6px 10px;border-bottom:1px solid #e6ebf2;color:#4a5568;'>{u}</td></tr>"
+        for q, p, u in rows
+    )
+
+    return f"""
+    <div style="background:#f8fafc;border:1px solid #dce3ec;border-radius:10px;padding:12px 14px;margin-top:4px;">
+      <table style="width:100%;border-collapse:collapse;font-size:0.94rem;">
+        <thead>
+          <tr style="background:#eef3f9;text-align:left;">
+            <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_qty}</th>
+            <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_price}</th>
+            <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_unit}</th>
+          </tr>
+        </thead>
+        <tbody>{tr_html}</tbody>
+      </table>
+      <div style="margin-top:10px;padding-top:8px;font-size:0.88rem;color:#1e293b;line-height:1.45;">
+        {ship_line}
+      </div>
+    </div>
+    """
+
 st.set_page_config(
     page_title="Majami Laser – Fotomagnetky",
     page_icon="🧲",
@@ -112,7 +168,7 @@ st.set_page_config(
 # --- PREKLADY SK / EN ---
 TEXTS = {
     "sk": {
-        "app_title": "🧲 Majami studio – Rýchla objednávka a tlač magnetiek",
+        "app_subtitle": "Rýchla objednávka a tlač magnetiek",
         "tab_customer": "📱 Zákazník",
         "tab_admin": "🖨️ Tlač",
         "cust_sub": "Nahrajte svoje fotky na magnetku",
@@ -176,7 +232,7 @@ TEXTS = {
         "default_cust": "Zákazník",
     },
     "en": {
-        "app_title": "🧲 Majami studio – Quick Photo Magnet Order & Print",
+        "app_subtitle": "Quick Photo Magnet Order & Print",
         "tab_customer": "📱 Customer",
         "tab_admin": "🖨️ Print",
         "cust_sub": "Upload your photos for a fridge magnet",
@@ -550,7 +606,12 @@ with col_head_lang:
 T = TEXTS[selected_lang]
 
 with col_head_title:
-    st.title(T["app_title"])
+    _logo_path = BASE_DIR / "logo_majami_studio.jpg"
+    if _logo_path.exists():
+        st.image(str(_logo_path), width=230)
+    else:
+        st.markdown("### Majami studio")
+    st.markdown(f"<div style='font-size:1.05rem;font-weight:500;margin-top:-6px;margin-bottom:4px;'>{T['app_subtitle']}</div>", unsafe_allow_html=True)
 
 # CSS: zarovná záložku "Tlač" na pravý okraj riadku so záložkami
 st.markdown(
@@ -574,7 +635,7 @@ with tab_customer:
     st.subheader(T["cust_sub"])
     st.caption(T["cust_cap"])
     with st.expander(T["price_list_title"], expanded=True):
-        st.markdown(T["price_list_items"])
+        st.markdown(render_price_table_html(selected_lang), unsafe_allow_html=True)
 
     if "pocitadlo_nahratia" not in st.session_state:
         st.session_state["pocitadlo_nahratia"] = 0
