@@ -35,12 +35,7 @@ def make_qr_png_bytes(url: str) -> bytes:
 
 
 def normalize_email(raw_email: str) -> str:
-    val = raw_email.strip()
-    if not val:
-        return ""
-    if "@" not in val:
-        return f"@{val}"
-    return val
+    return raw_email.strip()
 
 
 def format_full_address(city: str, street: str, house_no: str, psc: str) -> str:
@@ -48,6 +43,65 @@ def format_full_address(city: str, street: str, house_no: str, psc: str) -> str:
     city_part = " ".join(part for part in [psc.strip(), city.strip()] if part)
     return ", ".join(part for part in [street_part, city_part] if part)
 
+# --- CENÍK A POŠTOVNÉ ---
+SHIPPING_COST_EUR = 3.50
+FREE_SHIPPING_THRESHOLD_EUR = 50.00
+
+
+def format_eur(val: float) -> str:
+    return f"{val:.2f}".replace(".", ",") + " €"
+
+
+def get_unit_price_eur(total_qty: int) -> float:
+    if total_qty <= 0:
+        return 0.0
+    if total_qty >= 40:
+        return 80.00 / 40.0  # 2,00 €/ks
+    if total_qty >= 10:
+        return 25.00 / 10.0  # 2,50 €/ks (platí aj pre 15 ks -> 2,50 €/ks)
+    if total_qty >= 5:
+        return 15.00 / 5.0   # 3,00 €/ks (platí pre 5, 6, 7, 8, 9 ks -> 3,00 €/ks)
+    if total_qty == 4:
+        return 3.30          # 3,30 €/ks -> 13,20 €
+    if total_qty == 3:
+        return 10.00 / 3.0   # 10,00 € spolu
+    return 3.50              # 1–2 ks -> 3,50 €/ks
+
+
+def calculate_magnets_price(total_qty: int) -> tuple[float, list[tuple[int, float]]]:
+    if total_qty <= 0:
+        return 0.0, []
+    q = int(total_qty)
+    if q == 40:
+        return 80.00, [(40, 80.00)]
+    if q == 10:
+        return 25.00, [(10, 25.00)]
+    if q == 5:
+        return 15.00, [(5, 15.00)]
+    if q == 3:
+        return 10.00, [(3, 10.00)]
+    if q == 1:
+        return 3.50, [(1, 3.50)]
+
+    unit_eur = get_unit_price_eur(q)
+    total_eur = round(q * unit_eur, 2)
+    return total_eur, [(q, total_eur)]
+
+
+def calculate_order_total(total_qty: int) -> dict:
+    magnets_eur, breakdown = calculate_magnets_price(total_qty)
+    free_shipping = magnets_eur > FREE_SHIPPING_THRESHOLD_EUR
+    shipping_eur = 0.0 if (total_qty <= 0 or free_shipping) else SHIPPING_COST_EUR
+    grand_total_eur = round(magnets_eur + shipping_eur, 2)
+    return {
+        "total_qty": total_qty,
+        "magnets_eur": magnets_eur,
+        "unit_eur": get_unit_price_eur(total_qty),
+        "breakdown": breakdown,
+        "shipping_eur": shipping_eur,
+        "free_shipping": free_shipping,
+        "grand_total_eur": grand_total_eur,
+    }
 
 st.set_page_config(
     page_title="Majami Laser – Fotomagnetky",
@@ -87,13 +141,27 @@ TEXTS = {
         "cart_header": "**Pridané fotky v objednávke ({count} fotiek, spolu {pcs} ks):**",
         "pcs_unit": "ks",
         "remove_btn": "🗑️ Odobrať",
+        "price_list_title": "💶 Cenník magnetiek",
+        "price_list_items": "• 1 ks = 3,50 €  |  • 3 ks = 10,00 €  |  • 5 ks = 15,00 €  |  • 10 ks = 25,00 €  |  • 40 ks = 80,00 €\n• Poštovné: 3,50 € (pri objednávke nad 50,00 € poštovné zadarmo)",
+        "summary_header": "**Celková suma objednávky:**",
+        "summary_magnets": "Magnetky ({pcs} ks)",
+        "delivery_label": "Spôsob prevzatia",
+        "delivery_post": "Poštou (3,50 €, nad 50,00 € zadarmo)",
+        "delivery_pickup": "Vecný odber (cena individuálna)",
+        "summary_shipping": "Poštovné",
+        "summary_free_shipping": "Zadarmo (nad 50,00 €)",
+        "summary_individual": "Individuálna",
+        "summary_total": "Výsledná suma na úhradu",
+        "free_shipping_banner": "🎉 Máte objednávku nad 50,00 € – poštovné máte zadarmo a nezapočítava sa do výslednej sumy.",
+        "pickup_banner": "🤝 Pri vecnom odbere je cena individuálna – dohodneme ju priamo s vami.",
         "contact_header": "**Údaje pre odoslanie a kontakt:**",
         "name_label": "Meno a priezvisko *",
         "name_ph": "napr. Ján Novák",
         "phone_label": "Telefónne číslo",
         "phone_ph": "napr. 0900 123 456",
-        "email_label": "E-mail (zavináč @ doplníme automaticky)",
-        "email_ph": "napr. jan.novak@email.sk alebo @email.sk",
+        "email_label": "E-mail",
+        "email_ph": "napr. jan.novak@email.sk",
+        "invoice_info": "📄 Faktúra vám príde na e-mail a po jej úhrade objednávku odosielame.",
         "city_label": "Mesto",
         "city_ph": "napr. Preseľany",
         "street_label": "Ulica",
@@ -137,13 +205,27 @@ TEXTS = {
         "cart_header": "**Added photos in order ({count} photos, {pcs} pcs total):**",
         "pcs_unit": "pcs",
         "remove_btn": "🗑️ Remove",
+        "price_list_title": "💶 Magnet Price List",
+        "price_list_items": "• 1 pc = €3.50  |  • 3 pcs = €10.00  |  • 5 pcs = €15.00  |  • 10 pcs = €25.00  |  • 40 pcs = €80.00\n• Shipping: €3.50 (free shipping over €50.00)",
+        "summary_header": "**Order Total Summary:**",
+        "summary_magnets": "Magnets ({pcs} pcs)",
+        "delivery_label": "Delivery method",
+        "delivery_post": "Post (€3.50, free over €50.00)",
+        "delivery_pickup": "In-person / bulk pickup (individual price)",
+        "summary_shipping": "Shipping",
+        "summary_free_shipping": "Free (over €50.00)",
+        "summary_individual": "Individual",
+        "summary_total": "Total to pay",
+        "free_shipping_banner": "🎉 Your order is over €50.00 – shipping is free and not included in the total.",
+        "pickup_banner": "🤝 For in-person / bulk pickup, pricing is individual and agreed directly with you.",
         "contact_header": "**Shipping & contact details:**",
         "name_label": "Full name *",
         "name_ph": "e.g. John Smith",
         "phone_label": "Phone number",
         "phone_ph": "e.g. +421 900 123 456",
-        "email_label": "E-mail (@ added automatically if missing)",
+        "email_label": "E-mail",
         "email_ph": "e.g. john@email.com",
+        "invoice_info": "📄 Your invoice will be sent by e-mail and we ship your order after payment.",
         "city_label": "City",
         "city_ph": "e.g. Preseľany",
         "street_label": "Street",
@@ -491,6 +573,8 @@ tab_customer, tab_admin = st.tabs([T["tab_customer"], T["tab_admin"]])
 with tab_customer:
     st.subheader(T["cust_sub"])
     st.caption(T["cust_cap"])
+    with st.expander(T["price_list_title"], expanded=True):
+        st.markdown(T["price_list_items"])
 
     if "pocitadlo_nahratia" not in st.session_state:
         st.session_state["pocitadlo_nahratia"] = 0
@@ -733,6 +817,42 @@ with tab_customer:
             ]
             st.rerun()
 
+        delivery_mode = st.radio(
+            T["delivery_label"],
+            options=["post", "pickup"],
+            format_func=lambda x: T["delivery_post"] if x == "post" else T["delivery_pickup"],
+            horizontal=True,
+            key="delivery_mode_radio",
+        )
+        is_pickup = delivery_mode == "pickup"
+
+        calc = calculate_order_total(celkom_ks)
+        st.divider()
+        st.markdown(T["summary_header"])
+        s_col1, s_col2, s_col3 = st.columns(3)
+        with s_col1:
+            st.metric(
+                label=T["summary_magnets"].format(pcs=celkom_ks),
+                value=T["summary_individual"] if is_pickup else format_eur(calc["magnets_eur"]),
+                delta=None if is_pickup else (format_eur(calc["unit_eur"]) + (" / ks" if selected_lang == "sk" else " / pc")),
+                delta_color="off",
+            )
+        with s_col2:
+            st.metric(
+                label=T["summary_shipping"],
+                value=format_eur(0.0) if is_pickup else (T["summary_free_shipping"] if calc["free_shipping"] else format_eur(calc["shipping_eur"])),
+            )
+        with s_col3:
+            st.metric(
+                label=T["summary_total"],
+                value=T["summary_individual"] if is_pickup else format_eur(calc["grand_total_eur"]),
+            )
+
+        if is_pickup:
+            st.info(T["pickup_banner"])
+        elif calc["free_shipping"]:
+            st.success(T["free_shipping_banner"])
+
         st.divider()
         st.markdown(T["contact_header"])
         c_det1, c_det2 = st.columns(2)
@@ -779,7 +899,23 @@ with tab_customer:
                 key="ulozene_psc_zakaznika",
             )
 
-        st.markdown("")
+        st.markdown(
+            f"""
+            <div style="
+                background-color: #F0F6FF;
+                border-left: 4px solid #2B6CB0;
+                color: #1A365D;
+                padding: 11px 14px;
+                border-radius: 6px;
+                font-size: 0.94rem;
+                margin-top: 10px;
+                margin-bottom: 10px;
+            ">
+                {T["invoice_info"]}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         if st.button(T["submit_btn"], type="primary", use_container_width=True):
             clean_name = customer_name.strip()
             clean_phone = customer_phone.strip()
@@ -813,6 +949,8 @@ with tab_customer:
                         f"address={clean_address}",
                         f"qty={int(item['qty'])}",
                         f"orient={item['orient']}",
+                        f"delivery={'pickup' if is_pickup else 'post'}",
+                        f"order_total_eur={'individual' if is_pickup else format(calculate_order_total(celkom_ks)['grand_total_eur'], '.2f')}",
                         f"time={now_str}",
                         "printed=false",
                     ])
