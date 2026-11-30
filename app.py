@@ -11,7 +11,6 @@ import fitz  # PyMuPDF
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
 import qrcode
 import streamlit as st
-from streamlit_cropper import st_cropper
 
 ADMIN_TOKEN = "Majami198521"
 
@@ -319,6 +318,41 @@ def pil_to_png_bytes(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def crop_with_zoom_and_pan(
+    img: Image.Image,
+    target_ratio: float,
+    zoom: float,
+    pan_x_pct: int,
+    pan_y_pct: int,
+) -> Image.Image:
+    w, h = img.size
+    img_ratio = w / h
+
+    # Maximálny obdĺžnik v požadovanom pomere strán, ktorý sa zmestí do fotky
+    if img_ratio > target_ratio:
+        base_h = float(h)
+        base_w = base_h * target_ratio
+    else:
+        base_w = float(w)
+        base_h = base_w / target_ratio
+
+    crop_w = base_w / zoom
+    crop_h = base_h / zoom
+
+    max_shift_x = max(0.0, (w - crop_w) / 2.0)
+    max_shift_y = max(0.0, (h - crop_h) / 2.0)
+
+    center_x = (w / 2.0) + (pan_x_pct / 100.0) * max_shift_x
+    center_y = (h / 2.0) + (pan_y_pct / 100.0) * max_shift_y
+
+    left = int(round(max(0.0, min(w - crop_w, center_x - crop_w / 2.0))))
+    top = int(round(max(0.0, min(h - crop_h, center_y - crop_h / 2.0))))
+    right = int(round(min(float(w), left + crop_w)))
+    bottom = int(round(min(float(h), top + crop_h)))
+
+    return img.crop((left, top, right, bottom))
+
+
 # --- HLAVNÉ ROZHRANIE ---
 st.title("🧲 Majami studio – Rýchla objednávka a tlač magnetiek")
 
@@ -345,7 +379,7 @@ with tab_customer:
     col1, col2 = st.columns(2)
     with col1:
         customer_name = st.text_input(
-            "Vaše meno na FB (alebo meno)",
+            "Vaše meno (alebo číslo objednávky)",
             placeholder="napr. Peter / stôl 3",
             key="ulozene_meno_zakaznika",
         )
@@ -372,8 +406,6 @@ with tab_customer:
         key=upload_key,
     )
 
-    final_img = None
-
     if uploaded_file is not None:
         raw_img = Image.open(uploaded_file)
         raw_img = ImageOps.exif_transpose(raw_img).convert("RGB")
@@ -381,46 +413,61 @@ with tab_customer:
         if st.session_state["rotacia_90"] != 0:
             raw_img = raw_img.rotate(-st.session_state["rotacia_90"], expand=True)
 
-        preview_img = raw_img.copy()
-        preview_img.thumbnail((320, 320))
-
-        aspect = (65, 90) if orient == "portrait" else (90, 65)
-
-        st.markdown("Upravte výrez fotky (posuňte alebo zmeňte veľkosť rámčeka):")
-        crop_box = st_cropper(
-            preview_img,
-            realtime_update=True,
-            box_color="#FF4B4B",
-            aspect_ratio=aspect,
-            return_type="box",
-            key=f"cropper_{st.session_state['pocitadlo_nahratia']}_{st.session_state['rotacia_90']}",
-        )
-
         if orient == "portrait":
             final_w, final_h = mm_to_px(INNER_W_MM), mm_to_px(INNER_H_MM)
+            target_ratio = INNER_W_MM / INNER_H_MM
         else:
             final_w, final_h = mm_to_px(INNER_H_MM), mm_to_px(INNER_W_MM)
+            target_ratio = INNER_H_MM / INNER_W_MM
 
-        scale_x = raw_img.width / preview_img.width
-        scale_y = raw_img.height / preview_img.height
+        st.markdown("**1. Výrez a poloha fotky**")
+        col_btn1, col_btn2 = st.columns(2)
+        with col_btn1:
+            if st.button("🔄 Otočiť o 90°", use_container_width=True, key=f"rot_btn_{st.session_state['pocitadlo_nahratia']}"):
+                st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
+                st.rerun()
+        with col_btn2:
+            if st.button("🎯 Vycentrovať výrez", use_container_width=True, key=f"reset_btn_{st.session_state['pocitadlo_nahratia']}"):
+                st.session_state[f"zoom_{st.session_state['pocitadlo_nahratia']}"] = 1.0
+                st.session_state[f"panx_{st.session_state['pocitadlo_nahratia']}"] = 0
+                st.session_state[f"pany_{st.session_state['pocitadlo_nahratia']}"] = 0
+                st.rerun()
 
-        left = max(0, int(round(crop_box["left"] * scale_x)))
-        top = max(0, int(round(crop_box["top"] * scale_y)))
-        right = min(raw_img.width, int(round((crop_box["left"] + crop_box["width"]) * scale_x)))
-        bottom = min(raw_img.height, int(round((crop_box["top"] + crop_box["height"]) * scale_y)))
+        zoom = st.slider(
+            "Priblíženie (Zoom)",
+            min_value=1.0,
+            max_value=3.0,
+            value=1.0,
+            step=0.05,
+            key=f"zoom_{st.session_state['pocitadlo_nahratia']}",
+        )
+        col_px, col_py = st.columns(2)
+        with col_px:
+            pan_x = st.slider(
+                "Posun vľavo / vpravo",
+                min_value=-100,
+                max_value=100,
+                value=0,
+                step=2,
+                key=f"panx_{st.session_state['pocitadlo_nahratia']}",
+            )
+        with col_py:
+            pan_y = st.slider(
+                "Posun hore / dole",
+                min_value=-100,
+                max_value=100,
+                value=0,
+                step=2,
+                key=f"pany_{st.session_state['pocitadlo_nahratia']}",
+            )
 
-        cropped_raw = raw_img.crop((left, top, right, bottom))
+        cropped_raw = crop_with_zoom_and_pan(raw_img, target_ratio, zoom, pan_x, pan_y)
 
         eff_dpi_w = (cropped_raw.width / (final_w / DPI)) if final_w else DPI
         eff_dpi_h = (cropped_raw.height / (final_h / DPI)) if final_h else DPI
         eff_dpi = int(round(min(eff_dpi_w, eff_dpi_h)))
 
-        col_upravy, _ = st.columns([1, 1])
-        with col_upravy:
-            if st.button("🔄 Otočiť fotku o 90°", key=f"rot_btn_{st.session_state['pocitadlo_nahratia']}"):
-                st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
-                st.rerun()
-
+        with st.expander("✨ Úprava jasu a farieb (voliteľné)", expanded=False):
             brightness = st.slider(
                 "Jas fotky",
                 min_value=0.5,
@@ -474,7 +521,7 @@ with tab_customer:
             st.caption(f"Rozlíšenie výrezu: {cropped_raw.width} × {cropped_raw.height} px (cca {eff_dpi} DPI – vhodné na tlač).")
 
         final_img = cropped_raw.resize((final_w, final_h), Image.Resampling.LANCZOS)
-        st.image(final_img, caption="Náhľad výsledného orezu na magnetku", width=240)
+        st.image(final_img, caption="Výsledný náhľad magnetky", width=260)
 
         if st.button("➕ Uložiť fotku do zoznamu", type="secondary", use_container_width=True):
             st.session_state["kosik_fotiek"].append({
