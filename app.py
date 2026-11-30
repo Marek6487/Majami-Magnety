@@ -492,7 +492,7 @@ with tab_customer:
     if kosik:
         st.divider()
         celkom_ks = sum(item["qty"] for item in kosik)
-        st.markdown(f"*Pridané fotky v objednávke ({len(kosik)} fotiek, spolu {celkom_ks} ks):*")
+        st.markdown(f"**Pridané fotky v objednávke ({len(kosik)} fotiek, spolu {celkom_ks} ks):**")
 
         remove_uid = None
         cols_per_row = 5
@@ -502,7 +502,7 @@ with tab_customer:
             for idx_in_row, item in enumerate(row_items):
                 with cols[idx_in_row]:
                     st.image(item["png_bytes"], use_container_width=True)
-                    st.markdown(f"*{item['qty']} ks*")
+                    st.markdown(f"**{item['qty']} ks**")
                     if st.button("🗑️ Odobrať", key=f"rm_{item['uid']}", use_container_width=True):
                         remove_uid = item["uid"]
 
@@ -620,4 +620,153 @@ with tab_admin:
     orders = load_orders()
     unprinted = [o for o in orders if not o["printed"]]
 
-    st.write(f"Nezotlačené položky: {len
+    st.write(f"Nezotlačené položky: {len(unprinted)} | Celkom prijatých: {len(orders)}")
+
+    if not orders:
+        st.info("Zatiaľ tu nie sú žiadne prijaté fotky.")
+    else:
+        expanded_slots = []
+        name_totals = {}
+        for o in unprinted:
+            name_totals[o["name"]] = name_totals.get(o["name"], 0) + o["qty"]
+
+        name_seen = {}
+        for o in unprinted:
+            total_for_name = name_totals[o["name"]]
+            for _ in range(o["qty"]):
+                seen_idx = name_seen.get(o["name"], 0) + 1
+                name_seen[o["name"]] = seen_idx
+                label = (
+                    f"{o['name']}"
+                    if total_for_name == 1
+                    else f"{o['name']} ({seen_idx}/{total_for_name})"
+                )
+                expanded_slots.append({
+                    "order_id": o["id"],
+                    "label": label,
+                    "img_path": o["img_path"],
+                    "orient": o["orient"],
+                })
+
+        all_for_sheet = expanded_slots
+
+        st.markdown(f"Náhľad všetkých nezotlačených fotiek ({len(all_for_sheet)} ks, po max. 5 na stranu A4):")
+        n_items = len(all_for_sheet)
+        if n_items > 0:
+            for row_start in range(0, n_items, 5):
+                row_items = all_for_sheet[row_start : row_start + 5]
+                cols = st.columns(len(row_items))
+                for i, s in enumerate(row_items):
+                    pos_num = row_start + i + 1
+                    with cols[i]:
+                        st.image(str(s["img_path"]), caption=f"Poz. {pos_num}: {s['label']}", use_container_width=True)
+
+        if all_for_sheet and any(p.exists() for p in TEMPLATE_PATHS.values()):
+            if st.button("🖨️ Vygenerovať tlačové PNG (A4 - 300 DPI)", type="primary"):
+                png_data, file_name, mime_type = render_multi_page_a4_png(all_for_sheet)
+                st.session_state["last_png_data"] = png_data
+                st.session_state["last_png_name"] = file_name
+                st.session_state["last_png_mime"] = mime_type
+                st.session_state["last_png_slots"] = all_for_sheet
+
+        if "last_png_data" in st.session_state:
+            st.download_button(
+                label="⬇️ Stiahnuť hotový hárok na tlač (PNG / ZIP)",
+                data=st.session_state["last_png_data"],
+                file_name=st.session_state["last_png_name"],
+                mime=st.session_state["last_png_mime"],
+                type="primary",
+            )
+            if st.button("✔️ Označiť tieto položky ako vytlačené"):
+                used_ids = {s["order_id"] for s in st.session_state.get("last_png_slots", [])}
+                for oid in used_ids:
+                    mark_printed(oid, True)
+                st.session_state.pop("last_png_data", None)
+                st.session_state.pop("last_png_name", None)
+                st.session_state.pop("last_png_mime", None)
+                st.session_state.pop("last_png_slots", None)
+                st.rerun()
+
+        st.divider()
+        st.markdown("Zoznam všetkých prijatých objednávok:")
+        for o in orders[:20]:
+            c1, c2, c3, c4 = st.columns([1, 3, 2, 2])
+            with c1:
+                st.image(str(o["img_path"]), width=64)
+            with c2:
+                st.write(f"{o['name']} ({o['qty']} ks)")
+                st.caption(f"Čas: {o['time']}")
+            with c3:
+                st.write("🟢 Vytlačené" if o["printed"] else "🟡 Čaká na tlač")
+            with c4:
+                if o["printed"]:
+                    if st.button("Vrátiť do tlače", key=f"re_{o['id']}"):
+                        mark_printed(o["id"], False)
+                        st.rerun()
+
+        st.divider()
+        st.markdown("### Zálohovanie prijatých fotiek")
+        st.divider()
+        st.markdown("### Čistenie už vytlačených objednávok")
+
+        printed_orders = [o for o in orders if o.get("printed")]
+        st.write(f"Pripravených na vymazanie (už vytlačené): {len(printed_orders)}")
+
+        def _run_delete_printed():
+            removed_cnt = delete_printed_orders(printed_orders)
+            st.session_state["deleted_printed_count"] = removed_cnt
+            st.session_state["confirm_delete_printed"] = False
+
+        if st.session_state.get("deleted_printed_count"):
+            st.success(f"Vymazaných {st.session_state.pop('deleted_printed_count')} už vytlačených objednávok.")
+
+        if printed_orders:
+            confirm_delete = st.checkbox(
+                "Potvrdzujem, že mám zálohu a chcem zmazať už vytlačené objednávky z priečinka objednávok",
+                key="confirm_delete_printed",
+            )
+            st.button(
+                "🗑️ Vymazať už vytlačené objednávky",
+                disabled=not confirm_delete,
+                on_click=_run_delete_printed,
+            )
+        else:
+            st.caption("Momentálne nie sú žiadne vytlačené objednávky na zmazanie.")
+
+        if st.button("💾 Vytvoriť zálohu všetkých objednávok (.zip)"):
+            zip_path, count_folders = create_orders_backup_zip()
+            if count_folders == 0:
+                st.warning("Nie sú tu zatiaľ žiadne priečinky objednávok na zálohovanie.")
+            else:
+                st.session_state["last_backup_path"] = str(zip_path)
+                st.session_state["last_backup_count"] = count_folders
+                st.success(f"Záloha vytvorená ({count_folders} objednávok): {zip_path.name}")
+
+        if "last_backup_path" in st.session_state and Path(st.session_state["last_backup_path"]).exists():
+            backup_file = Path(st.session_state["last_backup_path"])
+            st.download_button(
+                label=f"⬇️ Stiahnuť zálohu ({backup_file.name})",
+                data=backup_file.read_bytes(),
+                file_name=backup_file.name,
+                mime="application/zip",
+            )
+
+        st.divider()
+        st.markdown("### QR kód pre mobilné nahrávanie")
+
+        qr_url = st.text_input(
+            "Zadaj adresu (URL), na ktorú má QR kód viesť:",
+            value="",
+            placeholder="napr. https://tvoja-appka.streamlit.app",
+            key="qr_target_url",
+        )
+
+        if qr_url.strip():
+            qr_bytes = make_qr_png_bytes(qr_url)
+            st.image(qr_bytes, caption=qr_url.strip(), width=240)
+            st.download_button(
+                label="⬇️ Stiahnuť QR kód (.png)",
+                data=qr_bytes,
+                file_name="qr_kod_fotky.png",
+                mime="image/png",
+            )
