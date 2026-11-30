@@ -734,14 +734,16 @@ with tab_customer:
             def_h = int(round(def_w / target_ratio))
 
         # Ovládanie veľkosti (zoomu) a polohy rámika posuvníkmi (ľahké na mobile aj myši)
-        zoom_frame = st.slider(
-            T["zoom_frame"],
-            min_value=1.0,
-            max_value=2.5,
-            value=1.0,
-            step=0.05,
-            key=f"zframe_{st.session_state['pocitadlo_nahratia']}",
-        )
+        col_zf, _ = st.columns([1, 1])
+        with col_zf:
+            zoom_frame = st.slider(
+                T["zoom_frame"],
+                min_value=1.0,
+                max_value=2.5,
+                value=1.0,
+                step=0.05,
+                key=f"zframe_{st.session_state['pocitadlo_nahratia']}",
+            )
         box_w = max(20, int(round(def_w / zoom_frame)))
         box_h = max(20, int(round(def_h / zoom_frame)))
 
