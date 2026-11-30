@@ -11,6 +11,7 @@ import fitz  # PyMuPDF
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
 import qrcode
 import streamlit as st
+from streamlit_cropper import st_cropper
 
 ADMIN_TOKEN = "Majami198521"
 
@@ -318,41 +319,6 @@ def pil_to_png_bytes(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
-def crop_with_zoom_and_pan(
-    img: Image.Image,
-    target_ratio: float,
-    zoom: float,
-    pan_x_pct: int,
-    pan_y_pct: int,
-) -> Image.Image:
-    w, h = img.size
-    img_ratio = w / h
-
-    # Maximálny obdĺžnik v požadovanom pomere strán, ktorý sa zmestí do fotky
-    if img_ratio > target_ratio:
-        base_h = float(h)
-        base_w = base_h * target_ratio
-    else:
-        base_w = float(w)
-        base_h = base_w / target_ratio
-
-    crop_w = base_w / zoom
-    crop_h = base_h / zoom
-
-    max_shift_x = max(0.0, (w - crop_w) / 2.0)
-    max_shift_y = max(0.0, (h - crop_h) / 2.0)
-
-    center_x = (w / 2.0) + (pan_x_pct / 100.0) * max_shift_x
-    center_y = (h / 2.0) + (pan_y_pct / 100.0) * max_shift_y
-
-    left = int(round(max(0.0, min(w - crop_w, center_x - crop_w / 2.0))))
-    top = int(round(max(0.0, min(h - crop_h, center_y - crop_h / 2.0))))
-    right = int(round(min(float(w), left + crop_w)))
-    bottom = int(round(min(float(h), top + crop_h)))
-
-    return img.crop((left, top, right, bottom))
-
-
 # --- HLAVNÉ ROZHRANIE ---
 st.title("🧲 Majami studio – Rýchla objednávka a tlač magnetiek")
 
@@ -413,61 +379,108 @@ with tab_customer:
         if st.session_state["rotacia_90"] != 0:
             raw_img = raw_img.rotate(-st.session_state["rotacia_90"], expand=True)
 
-        if orient == "portrait":
-            final_w, final_h = mm_to_px(INNER_W_MM), mm_to_px(INNER_H_MM)
-            target_ratio = INNER_W_MM / INNER_H_MM
+        # Zmenšený náhľad (max 320 px), aby sa celá veľká fotka aj s rámikom zmestila na displej mobilu
+        preview_img = raw_img.copy()
+        preview_img.thumbnail((320, 320))
+
+        aspect = (69, 94) if orient == "portrait" else (94, 69)
+
+        st.markdown("**1. Upravte výrez fotky (posuňte alebo zmeňte veľkosť rámika):**")
+        if st.button("🔄 Otočiť fotku o 90°", key=f"rot_btn_{st.session_state['pocitadlo_nahratia']}"):
+            st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
+            st.rerun()
+
+        # Výpočet predvoleného vycentrovaného rámika (default_coords)
+        pw, ph = preview_img.size
+        target_ratio = aspect[0] / aspect[1]
+        if (pw / ph) > target_ratio:
+            def_h = ph
+            def_w = int(round(def_h * target_ratio))
         else:
-            final_w, final_h = mm_to_px(INNER_H_MM), mm_to_px(INNER_W_MM)
-            target_ratio = INNER_H_MM / INNER_W_MM
+            def_w = pw
+            def_h = int(round(def_w / target_ratio))
 
-        st.markdown("**1. Výrez a poloha fotky**")
-        col_btn1, col_btn2 = st.columns(2)
-        with col_btn1:
-            if st.button("🔄 Otočiť o 90°", use_container_width=True, key=f"rot_btn_{st.session_state['pocitadlo_nahratia']}"):
-                st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
-                st.rerun()
-        with col_btn2:
-            if st.button("🎯 Vycentrovať výrez", use_container_width=True, key=f"reset_btn_{st.session_state['pocitadlo_nahratia']}"):
-                st.session_state[f"zoom_{st.session_state['pocitadlo_nahratia']}"] = 1.0
-                st.session_state[f"panx_{st.session_state['pocitadlo_nahratia']}"] = 0
-                st.session_state[f"pany_{st.session_state['pocitadlo_nahratia']}"] = 0
-                st.rerun()
-
-        zoom = st.slider(
-            "Priblíženie (Zoom)",
+        # Ovládanie veľkosti (zoomu) a polohy rámika posuvníkmi (ľahké na mobile aj myši)
+        zoom_frame = st.slider(
+            "Veľkosť rámika (priblíženie výrezu)",
             min_value=1.0,
-            max_value=3.0,
+            max_value=2.5,
             value=1.0,
             step=0.05,
-            key=f"zoom_{st.session_state['pocitadlo_nahratia']}",
+            key=f"zframe_{st.session_state['pocitadlo_nahratia']}",
         )
-        col_px, col_py = st.columns(2)
-        with col_px:
-            pan_x = st.slider(
-                "Posun vľavo / vpravo",
+        box_w = max(20, int(round(def_w / zoom_frame)))
+        box_h = max(20, int(round(def_h / zoom_frame)))
+
+        col_fx, col_fy = st.columns(2)
+        with col_fx:
+            pos_x_pct = st.slider(
+                "Posun rámika vľavo / vpravo",
                 min_value=-100,
                 max_value=100,
                 value=0,
                 step=2,
-                key=f"panx_{st.session_state['pocitadlo_nahratia']}",
+                key=f"fpx_{st.session_state['pocitadlo_nahratia']}",
             )
-        with col_py:
-            pan_y = st.slider(
-                "Posun hore / dole",
+        with col_fy:
+            pos_y_pct = st.slider(
+                "Posun rámika hore / dole",
                 min_value=-100,
                 max_value=100,
                 value=0,
                 step=2,
-                key=f"pany_{st.session_state['pocitadlo_nahratia']}",
+                key=f"fpy_{st.session_state['pocitadlo_nahratia']}",
             )
 
-        cropped_raw = crop_with_zoom_and_pan(raw_img, target_ratio, zoom, pan_x, pan_y)
+        max_dx = max(0.0, (pw - box_w) / 2.0)
+        max_dy = max(0.0, (ph - box_h) / 2.0)
+        def_x = int(round((pw - box_w) / 2.0 + (pos_x_pct / 100.0) * max_dx))
+        def_y = int(round((ph - box_h) / 2.0 + (pos_y_pct / 100.0) * max_dy))
+        def_x = max(0, min(pw - box_w, def_x))
+        def_y = max(0, min(ph - box_h, def_y))
+
+        crop_box = st_cropper(
+            preview_img,
+            realtime_update=True,
+            box_color="#FF4B4B",
+            aspect_ratio=aspect,
+            return_type="box",
+            default_coords=(def_x, def_x + box_w, def_y, def_y + box_h),
+            key=(
+                f"cropper_{st.session_state['pocitadlo_nahratia']}_"
+                f"{st.session_state['rotacia_90']}_{orient}_"
+                f"{zoom_frame}_{pos_x_pct}_{pos_y_pct}"
+            ),
+        )
+
+        if orient == "portrait":
+            final_w, final_h = mm_to_px(INNER_W_MM), mm_to_px(INNER_H_MM)
+        else:
+            final_w, final_h = mm_to_px(INNER_H_MM), mm_to_px(INNER_W_MM)
+
+        scale_x = raw_img.width / preview_img.width
+        scale_y = raw_img.height / preview_img.height
+
+        left = max(0, int(round(crop_box["left"] * scale_x)))
+        top = max(0, int(round(crop_box["top"] * scale_y)))
+        right = min(raw_img.width, int(round((crop_box["left"] + crop_box["width"]) * scale_x)))
+        bottom = min(raw_img.height, int(round((crop_box["top"] + crop_box["height"]) * scale_y)))
+
+        cropped_raw = raw_img.crop((left, top, right, bottom))
 
         eff_dpi_w = (cropped_raw.width / (final_w / DPI)) if final_w else DPI
         eff_dpi_h = (cropped_raw.height / (final_h / DPI)) if final_h else DPI
         eff_dpi = int(round(min(eff_dpi_w, eff_dpi_h)))
 
-        with st.expander("✨ Úprava jasu a farieb (voliteľné)", expanded=False):
+        # Najprv náhľad výslednej fotky na magnetku
+        preview_final = cropped_raw.resize((final_w, final_h), Image.Resampling.LANCZOS)
+
+        # Úpravy jasu, kontrastu, sýtosti a doostrenia AŽ POD NÁHĽADOM
+        st.markdown("**2. Náhľad výsledného orezu na magnetku:**")
+        preview_placeholder = st.empty()
+
+        col_upravy, _ = st.columns([1, 1])
+        with col_upravy:
             brightness = st.slider(
                 "Jas fotky",
                 min_value=0.5,
@@ -476,30 +489,31 @@ with tab_customer:
                 step=0.05,
                 key=f"jas_{st.session_state['pocitadlo_nahratia']}",
             )
-            contrast = st.slider(
-                "Kontrast",
-                min_value=0.5,
-                max_value=1.5,
-                value=1.0,
-                step=0.05,
-                key=f"kontrast_{st.session_state['pocitadlo_nahratia']}",
-            )
-            saturation = st.slider(
-                "Sýtosť farieb (0 = čiernobiela)",
-                min_value=0.0,
-                max_value=1.6,
-                value=1.0,
-                step=0.05,
-                key=f"sytost_{st.session_state['pocitadlo_nahratia']}",
-            )
-            sharpness = st.slider(
-                "Doostrenie",
-                min_value=0.5,
-                max_value=2.0,
-                value=1.0,
-                step=0.05,
-                key=f"doostrenie_{st.session_state['pocitadlo_nahratia']}",
-            )
+            with st.expander("Ďalšie úpravy (kontrast, farby, ostrosť)", expanded=False):
+                contrast = st.slider(
+                    "Kontrast",
+                    min_value=0.5,
+                    max_value=1.5,
+                    value=1.0,
+                    step=0.05,
+                    key=f"kontrast_{st.session_state['pocitadlo_nahratia']}",
+                )
+                saturation = st.slider(
+                    "Sýtosť farieb (0 = čiernobiela)",
+                    min_value=0.0,
+                    max_value=1.6,
+                    value=1.0,
+                    step=0.05,
+                    key=f"sytost_{st.session_state['pocitadlo_nahratia']}",
+                )
+                sharpness = st.slider(
+                    "Doostrenie",
+                    min_value=0.5,
+                    max_value=2.0,
+                    value=1.0,
+                    step=0.05,
+                    key=f"doostrenie_{st.session_state['pocitadlo_nahratia']}",
+                )
 
         if brightness != 1.0:
             cropped_raw = ImageEnhance.Brightness(cropped_raw).enhance(brightness)
@@ -510,6 +524,9 @@ with tab_customer:
         if sharpness != 1.0:
             cropped_raw = ImageEnhance.Sharpness(cropped_raw).enhance(sharpness)
 
+        final_img = cropped_raw.resize((final_w, final_h), Image.Resampling.LANCZOS)
+        preview_placeholder.image(final_img, caption="Náhľad výsledného orezu na magnetku", width=240)
+
         if eff_dpi < 150:
             st.warning(
                 f"Nízke rozlíšenie výrezu ({cropped_raw.width} × {cropped_raw.height} px, cca {eff_dpi} DPI). "
@@ -519,9 +536,6 @@ with tab_customer:
             st.info(f"Stredné rozlíšenie výrezu ({cropped_raw.width} × {cropped_raw.height} px, cca {eff_dpi} DPI).")
         else:
             st.caption(f"Rozlíšenie výrezu: {cropped_raw.width} × {cropped_raw.height} px (cca {eff_dpi} DPI – vhodné na tlač).")
-
-        final_img = cropped_raw.resize((final_w, final_h), Image.Resampling.LANCZOS)
-        st.image(final_img, caption="Výsledný náhľad magnetky", width=260)
 
         if st.button("➕ Uložiť fotku do zoznamu", type="secondary", use_container_width=True):
             st.session_state["kosik_fotiek"].append({
