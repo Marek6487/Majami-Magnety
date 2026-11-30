@@ -48,8 +48,6 @@ TEXTS = {
         "tab_admin": "🖨️ Tlač",
         "cust_sub": "Nahrajte svoje fotky na magnetku",
         "cust_cap": "Vnútorný rozmer fotky: 6,9 × 9,4 cm (celkový výrez 8,7 × 11,2 cm vrátane okraja na zahnutie).",
-        "name_label": "Vaše meno (alebo číslo objednávky)",
-        "name_ph": "napr. Peter / stôl 3",
         "qty_label": "Počet kusov tejto fotky",
         "orient_label": "Orientácia fotky",
         "orient_portrait": "Na výšku (6,9 × 9,4 cm)",
@@ -74,8 +72,18 @@ TEXTS = {
         "cart_header": "**Pridané fotky v objednávke ({count} fotiek, spolu {pcs} ks):**",
         "pcs_unit": "ks",
         "remove_btn": "🗑️ Odobrať",
+        "contact_header": "**Údaje pre odoslanie a kontakt:**",
+        "name_label": "Meno a priezvisko *",
+        "name_ph": "napr. Ján Novák",
+        "phone_label": "Telefónne číslo *",
+        "phone_ph": "napr. 0900 123 456",
+        "email_label": "E-mail",
+        "email_ph": "napr. jan.novak@email.sk",
+        "address_label": "Adresa na zaslanie (ulica, číslo, PSČ, mesto)",
+        "address_ph": "napr. Hlavná 12, 956 12 Preseľany (alebo osobný odber)",
+        "missing_required": "Prosím vyplňte povinné polia označené hviezdičkou (*): Meno a priezvisko a Telefónne číslo.",
         "submit_btn": "✅ Odoslať fotky na výrobu",
-        "sent_msg": "Odoslané",
+        "sent_msg": "Odoslané! Ďakujeme za objednávku.",
         "default_cust": "Zákazník",
     },
     "en": {
@@ -84,8 +92,6 @@ TEXTS = {
         "tab_admin": "🖨️ Print",
         "cust_sub": "Upload your photos for a fridge magnet",
         "cust_cap": "Inner photo size: 6.9 × 9.4 cm (total cut size 8.7 × 11.2 cm including wrap-around bleed).",
-        "name_label": "Your name (or order number)",
-        "name_ph": "e.g. Peter / table 3",
         "qty_label": "Quantity of this photo",
         "orient_label": "Photo orientation",
         "orient_portrait": "Portrait (6.9 × 9.4 cm)",
@@ -110,8 +116,18 @@ TEXTS = {
         "cart_header": "**Added photos in order ({count} photos, {pcs} pcs total):**",
         "pcs_unit": "pcs",
         "remove_btn": "🗑️ Remove",
+        "contact_header": "**Shipping & contact details:**",
+        "name_label": "Full name *",
+        "name_ph": "e.g. John Smith",
+        "phone_label": "Phone number *",
+        "phone_ph": "e.g. +421 900 123 456",
+        "email_label": "E-mail",
+        "email_ph": "e.g. john@email.com",
+        "address_label": "Shipping address (street, ZIP, city)",
+        "address_ph": "e.g. Main St 12, 956 12 Preseľany (or local pickup)",
+        "missing_required": "Please fill in the required fields marked with (*): Full name and Phone number.",
         "submit_btn": "✅ Send photos for production",
-        "sent_msg": "Sent",
+        "sent_msg": "Sent! Thank you for your order.",
         "default_cust": "Customer",
     },
 }
@@ -264,6 +280,9 @@ def load_orders():
                 orders.append({
                     "id": folder.name,
                     "name": meta.get("name", "Zákazník"),
+                    "phone": meta.get("phone", ""),
+                    "email": meta.get("email", ""),
+                    "address": meta.get("address", ""),
                     "qty": int(meta.get("qty", "1")),
                     "orient": meta.get("orient", "portrait"),
                     "time": meta.get("time", ""),
@@ -441,6 +460,12 @@ with tab_customer:
         st.session_state["pocitadlo_nahratia"] = 0
     if "ulozene_meno_zakaznika" not in st.session_state:
         st.session_state["ulozene_meno_zakaznika"] = ""
+    if "ulozene_telefon_zakaznika" not in st.session_state:
+        st.session_state["ulozene_telefon_zakaznika"] = ""
+    if "ulozene_email_zakaznika" not in st.session_state:
+        st.session_state["ulozene_email_zakaznika"] = ""
+    if "ulozene_adresa_zakaznika" not in st.session_state:
+        st.session_state["ulozene_adresa_zakaznika"] = ""
     if "rotacia_90" not in st.session_state:
         st.session_state["rotacia_90"] = 0
     if "kosik_fotiek" not in st.session_state:
@@ -453,12 +478,6 @@ with tab_customer:
 
     col1, col2 = st.columns(2)
     with col1:
-        customer_name = st.text_input(
-            T["name_label"],
-            placeholder=T["name_ph"],
-            key="ulozene_meno_zakaznika",
-        )
-    with col2:
         qty = st.number_input(
             T["qty_label"],
             min_value=1,
@@ -467,13 +486,13 @@ with tab_customer:
             step=1,
             key=f"qty_{st.session_state['pocitadlo_nahratia']}",
         )
-
-    orient = st.radio(
-        T["orient_label"],
-        options=["portrait", "landscape"],
-        format_func=lambda x: T["orient_portrait"] if x == "portrait" else T["orient_landscape"],
-        horizontal=True,
-    )
+    with col2:
+        orient = st.radio(
+            T["orient_label"],
+            options=["portrait", "landscape"],
+            format_func=lambda x: T["orient_portrait"] if x == "portrait" else T["orient_landscape"],
+            horizontal=True,
+        )
 
     uploaded_file = st.file_uploader(
         T["upload_label"],
@@ -650,7 +669,7 @@ with tab_customer:
             st.session_state["rotacia_90"] = 0
             st.rerun()
 
-    # --- PREHĽAD PRIDANÝCH FOTIEK POD VÝBEROM FOTKY ---
+    # --- PREHĽAD PRIDANÝCH FOTIEK A KONTAKTNÉ ÚDAJE DOLE ---
     kosik = st.session_state["kosik_fotiek"]
     if kosik:
         st.divider()
@@ -675,33 +694,69 @@ with tab_customer:
             ]
             st.rerun()
 
+        st.divider()
+        st.markdown(T["contact_header"])
+        c_det1, c_det2 = st.columns(2)
+        with c_det1:
+            customer_name = st.text_input(
+                T["name_label"],
+                placeholder=T["name_ph"],
+                key="ulozene_meno_zakaznika",
+            )
+            customer_email = st.text_input(
+                T["email_label"],
+                placeholder=T["email_ph"],
+                key="ulozene_email_zakaznika",
+            )
+        with c_det2:
+            customer_phone = st.text_input(
+                T["phone_label"],
+                placeholder=T["phone_ph"],
+                key="ulozene_telefon_zakaznika",
+            )
+            customer_address = st.text_input(
+                T["address_label"],
+                placeholder=T["address_ph"],
+                key="ulozene_adresa_zakaznika",
+            )
+
         st.markdown("")
         if st.button(T["submit_btn"], type="primary", use_container_width=True):
-            clean_name = customer_name.strip() if customer_name.strip() else T["default_cust"]
-            now_str = datetime.now().strftime("%H:%M:%S")
-            stamp_prefix = datetime.now().strftime("%Y%m%d_%H%M%S")
+            clean_name = customer_name.strip()
+            clean_phone = customer_phone.strip()
+            clean_email = customer_email.strip()
+            clean_address = customer_address.strip()
 
-            for i, item in enumerate(kosik, start=1):
-                order_id = f"{stamp_prefix}_{i:02d}_{uuid.uuid4().hex[:5]}"
-                order_folder = ORDERS_DIR / order_id
-                order_folder.mkdir(parents=True, exist_ok=True)
+            if not clean_name or not clean_phone:
+                st.error(T["missing_required"])
+            else:
+                now_str = datetime.now().strftime("%H:%M:%S")
+                stamp_prefix = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-                (order_folder / "cropped.png").write_bytes(item["png_bytes"])
-                meta_content = "\n".join([
-                    f"name={clean_name}",
-                    f"qty={int(item['qty'])}",
-                    f"orient={item['orient']}",
-                    f"time={now_str}",
-                    "printed=false",
-                ])
-                (order_folder / "meta.txt").write_text(meta_content, encoding="utf-8")
+                for i, item in enumerate(kosik, start=1):
+                    order_id = f"{stamp_prefix}_{i:02d}_{uuid.uuid4().hex[:5]}"
+                    order_folder = ORDERS_DIR / order_id
+                    order_folder.mkdir(parents=True, exist_ok=True)
 
-            st.session_state["kosik_fotiek"] = []
-            st.session_state["pocitadlo_nahratia"] += 1
-            st.session_state["rotacia_90"] = 0
-            st.session_state["odoslane_od"] = time.time() + 0.2
-            st.session_state["odoslane_do"] = time.time() + 3.2
-            st.rerun()
+                    (order_folder / "cropped.png").write_bytes(item["png_bytes"])
+                    meta_content = "\n".join([
+                        f"name={clean_name}",
+                        f"phone={clean_phone}",
+                        f"email={clean_email}",
+                        f"address={clean_address}",
+                        f"qty={int(item['qty'])}",
+                        f"orient={item['orient']}",
+                        f"time={now_str}",
+                        "printed=false",
+                    ])
+                    (order_folder / "meta.txt").write_text(meta_content, encoding="utf-8")
+
+                st.session_state["kosik_fotiek"] = []
+                st.session_state["pocitadlo_nahratia"] += 1
+                st.session_state["rotacia_90"] = 0
+                st.session_state["odoslane_od"] = time.time() + 0.2
+                st.session_state["odoslane_do"] = time.time() + 3.5
+                st.rerun()
 
     if uploaded_file is None:
         teraz = time.time()
@@ -709,9 +764,9 @@ with tab_customer:
             st.markdown(
                 f"""
                 <div style="
-                    background-color: #FF4B4B;
+                    background-color: #21C354;
                     color: white;
-                    padding: 12px 16px;
+                    padding: 14px 16px;
                     border-radius: 8px;
                     font-weight: 600;
                     text-align: center;
@@ -736,9 +791,9 @@ with tab_customer:
             st.markdown(
                 f"""
                 <div style="
-                    background-color: #FF4B4B;
+                    background-color: #21C354;
                     color: white;
-                    padding: 12px 16px;
+                    padding: 14px 16px;
                     border-radius: 8px;
                     font-weight: 600;
                     text-align: center;
@@ -852,12 +907,21 @@ with tab_admin:
 
         st.divider()
         st.markdown("Zoznam všetkých prijatých objednávok:")
-        for o in orders[:20]:
-            c1, c2, c3, c4 = st.columns([1, 3, 2, 2])
+        for o in orders[:30]:
+            c1, c2, c3, c4 = st.columns([1, 4, 2, 2])
             with c1:
                 st.image(str(o["img_path"]), width=64)
             with c2:
-                st.write(f"{o['name']} ({o['qty']} ks)")
+                st.markdown(f"**{o['name']}** ({o['qty']} ks)")
+                details = []
+                if o.get("phone"):
+                    details.append(f"📞 {o['phone']}")
+                if o.get("email"):
+                    details.append(f"✉️ {o['email']}")
+                if o.get("address"):
+                    details.append(f"📦 {o['address']}")
+                if details:
+                    st.caption(" | ".join(details))
                 st.caption(f"Čas: {o['time']}")
             with c3:
                 st.write("🟢 Vytlačené" if o["printed"] else "🟡 Čaká na tlač")
