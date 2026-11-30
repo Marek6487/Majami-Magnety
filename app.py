@@ -11,6 +11,7 @@ import fitz  # PyMuPDF
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
 import qrcode
 import streamlit as st
+import streamlit.components.v1 as components
 from streamlit_cropper import st_cropper
 
 ADMIN_TOKEN = "Majami198521"
@@ -165,8 +166,8 @@ TEXTS = {
         "cust_cap": "Rozmer fotomagnetky: 6,5 × 9 cm.",
         "qty_label": "Počet kusov tejto fotky",
         "orient_label": "Orientácia fotky",
-        "orient_portrait": "Na dĺžku 6.5x9 ",
-        "orient_landscape": "Na šírku 9x6.5 ",
+        "orient_portrait": "Na dĺžku 6.5x9",
+        "orient_landscape": "Na šírku 9x6.5",
         "upload_label": "Vyberte fotku",
         "step1_title": "**1. Upravte výrez fotky (posuňte alebo zmeňte veľkosť rámika):**",
         "rotate_btn": "🔄 Otočiť fotku o 90°",
@@ -229,8 +230,8 @@ TEXTS = {
         "cust_cap": "Photo magnet size: 6.5 × 9 cm.",
         "qty_label": "Quantity of this photo",
         "orient_label": "Photo orientation",
-        "orient_portrait": "6.5x9 (na dĺžku)",
-        "orient_landscape": "9x6.5 (na šírku)",
+        "orient_portrait": "Na dĺžku 6.5x9",
+        "orient_landscape": "Na šírku 9x6.5",
         "upload_label": "Choose a photo",
         "step1_title": "**1. Adjust the photo crop (move or resize the frame):**",
         "rotate_btn": "🔄 Rotate photo 90°",
@@ -998,6 +999,46 @@ with tab_customer:
             </div>
             """,
             unsafe_allow_html=True,
+        )
+        components.html(
+            """
+            <script>
+            (function() {
+                const mapping = [
+                    { keys: ["meno a priezvisko", "full name"], ac: "name", nameAttr: "name" },
+                    { keys: ["telefón", "phone"], ac: "tel", nameAttr: "phone" },
+                    { keys: ["e-mail", "email"], ac: "email", nameAttr: "email" },
+                    { keys: ["mesto", "city"], ac: "address-level2", nameAttr: "city" },
+                    { keys: ["ulica", "street"], ac: "address-line1", nameAttr: "street" },
+                    { keys: ["číslo domu", "house number"], ac: "address-line2", nameAttr: "house_number" },
+                    { keys: ["psč", "postal code", "zip"], ac: "postal-code", nameAttr: "postal_code" }
+                ];
+                function applyAutocomplete() {
+                    const doc = window.parent.document;
+                    const inputs = doc.querySelectorAll('input[type="text"], input:not([type])');
+                    inputs.forEach((inp) => {
+                        const aria = (inp.getAttribute("aria-label") || "").toLowerCase();
+                        const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
+                        const container = inp.closest('[data-testid="stTextInput"]');
+                        const lbl = container ? (container.innerText || "").toLowerCase() : "";
+                        const hay = aria + " " + ph + " " + lbl;
+                        for (const item of mapping) {
+                            if (item.keys.some(k => hay.includes(k))) {
+                                inp.setAttribute("autocomplete", item.ac);
+                                inp.setAttribute("name", item.nameAttr);
+                                break;
+                            }
+                        }
+                    });
+                }
+                applyAutocomplete();
+                setTimeout(applyAutocomplete, 300);
+                setTimeout(applyAutocomplete, 1000);
+            })();
+            </script>
+            """,
+            height=0,
+            width=0,
         )
         if st.button(T["submit_btn"], type="primary", use_container_width=True):
             clean_name = customer_name.strip()
