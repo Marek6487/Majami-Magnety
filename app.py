@@ -326,6 +326,13 @@ with tab_customer:
         st.session_state["pocitadlo_nahratia"] = 0
     if "ulozene_meno_zakaznika" not in st.session_state:
         st.session_state["ulozene_meno_zakaznika"] = ""
+    if "rotacia_90" not in st.session_state:
+        st.session_state["rotacia_90"] = 0
+
+    upload_key = f"nahratie_{st.session_state['pocitadlo_nahratia']}"
+    if st.session_state.get("posledny_upload_key") != upload_key:
+        st.session_state["posledny_upload_key"] = upload_key
+        st.session_state["rotacia_90"] = 0
 
     col1, col2 = st.columns(2)
     with col1:
@@ -354,26 +361,16 @@ with tab_customer:
     uploaded_file = st.file_uploader(
         "Vyberte fotku z telefónu",
         type=["jpg", "jpeg", "png", "webp"],
-        key=f"nahratie_{st.session_state['pocitadlo_nahratia']}",
+        key=upload_key,
     )
 
     if uploaded_file is not None:
         raw_img = Image.open(uploaded_file)
         raw_img = ImageOps.exif_transpose(raw_img).convert("RGB")
-        
 
-        brightness = st.slider(
-            "Jas fotky",
-            min_value=0.5,
-            max_value=1.5,
-            value=1.0,
-            step=0.05,
-            key=f"jas_{st.session_state['pocitadlo_nahratia']}",
-        )
-        if brightness != 1.0:
-            raw_img = ImageEnhance.Brightness(raw_img).enhance(brightness)
+        if st.session_state["rotacia_90"] != 0:
+            raw_img = raw_img.rotate(-st.session_state["rotacia_90"], expand=True)
 
-        
         preview_img = raw_img.copy()
         preview_img.thumbnail((600, 600))
 
@@ -386,7 +383,7 @@ with tab_customer:
             box_color="#FF4B4B",
             aspect_ratio=aspect,
             return_type="box",
-            key=f"cropper_{st.session_state['pocitadlo_nahratia']}",
+            key=f"cropper_{st.session_state['pocitadlo_nahratia']}_{st.session_state['rotacia_90']}",
         )
 
         if orient == "portrait":
@@ -403,6 +400,70 @@ with tab_customer:
         bottom = min(raw_img.height, int(round((crop_box["top"] + crop_box["height"]) * scale_y)))
 
         cropped_raw = raw_img.crop((left, top, right, bottom))
+
+        # Kontrola rozlíšenia výrezu vzhľadom na cieľovú tlač v 300 DPI
+        eff_dpi_w = (cropped_raw.width / (final_w / DPI)) if final_w else DPI
+        eff_dpi_h = (cropped_raw.height / (final_h / DPI)) if final_h else DPI
+        eff_dpi = int(round(min(eff_dpi_w, eff_dpi_h)))
+
+        col_upravy, _ = st.columns([1, 1])
+        with col_upravy:
+            if st.button("🔄 Otočiť fotku o 90°", key=f"rot_btn_{st.session_state['pocitadlo_nahratia']}"):
+                st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
+                st.rerun()
+
+            brightness = st.slider(
+                "Jas fotky",
+                min_value=0.5,
+                max_value=1.5,
+                value=1.0,
+                step=0.05,
+                key=f"jas_{st.session_state['pocitadlo_nahratia']}",
+            )
+            contrast = st.slider(
+                "Kontrast",
+                min_value=0.5,
+                max_value=1.5,
+                value=1.0,
+                step=0.05,
+                key=f"kontrast_{st.session_state['pocitadlo_nahratia']}",
+            )
+            saturation = st.slider(
+                "Sýtosť farieb (0 = čiernobiela)",
+                min_value=0.0,
+                max_value=1.6,
+                value=1.0,
+                step=0.05,
+                key=f"sytost_{st.session_state['pocitadlo_nahratia']}",
+            )
+            sharpness = st.slider(
+                "Doostrenie",
+                min_value=0.5,
+                max_value=2.0,
+                value=1.0,
+                step=0.05,
+                key=f"doostrenie_{st.session_state['pocitadlo_nahratia']}",
+            )
+
+        if brightness != 1.0:
+            cropped_raw = ImageEnhance.Brightness(cropped_raw).enhance(brightness)
+        if contrast != 1.0:
+            cropped_raw = ImageEnhance.Contrast(cropped_raw).enhance(contrast)
+        if saturation != 1.0:
+            cropped_raw = ImageEnhance.Color(cropped_raw).enhance(saturation)
+        if sharpness != 1.0:
+            cropped_raw = ImageEnhance.Sharpness(cropped_raw).enhance(sharpness)
+
+        if eff_dpi < 150:
+            st.warning(
+                f"Nízke rozlíšenie výrezu ({cropped_raw.width} × {cropped_raw.height} px, cca {eff_dpi} DPI). "
+                "Fotka môže byť po vytlačení menej ostrá – odporúčame vybrať originál z telefónu."
+            )
+        elif eff_dpi < 250:
+            st.info(f"Stredné rozlíšenie výrezu ({cropped_raw.width} × {cropped_raw.height} px, cca {eff_dpi} DPI).")
+        else:
+            st.caption(f"Rozlíšenie výrezu: {cropped_raw.width} × {cropped_raw.height} px (cca {eff_dpi} DPI – vhodné na tlač).")
+
         final_img = cropped_raw.resize((final_w, final_h), Image.Resampling.LANCZOS)
         st.image(final_img, caption="Náhľad výsledného orezu na magnetku", width=240)
 
@@ -423,6 +484,7 @@ with tab_customer:
             (order_folder / "meta.txt").write_text(meta_content, encoding="utf-8")
 
             st.session_state["pocitadlo_nahratia"] += 1
+            st.session_state["rotacia_90"] = 0
             st.session_state["odoslane_od"] = time.time() + 0.2
             st.session_state["odoslane_do"] = time.time() + 3.2
             st.rerun()
