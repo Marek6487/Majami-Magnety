@@ -40,6 +40,85 @@ st.set_page_config(
     layout="wide",
 )
 
+# --- PREKLADY SK / EN ---
+TEXTS = {
+    "sk": {
+        "app_title": "🧲 Majami studio – Rýchla objednávka a tlač magnetiek",
+        "tab_customer": "📱 Zákazník",
+        "tab_admin": "🖨️ Tlač",
+        "cust_sub": "Nahrajte svoje fotky na magnetku",
+        "cust_cap": "Vnútorný rozmer fotky: 6,9 × 9,4 cm (celkový výrez 8,7 × 11,2 cm vrátane okraja na zahnutie).",
+        "name_label": "Vaše meno (alebo číslo objednávky)",
+        "name_ph": "napr. Peter / stôl 3",
+        "qty_label": "Počet kusov tejto fotky",
+        "orient_label": "Orientácia fotky",
+        "orient_portrait": "Na výšku (6,9 × 9,4 cm)",
+        "orient_landscape": "Na šírku (9,4 × 6,9 cm)",
+        "upload_label": "Vyberte fotku z telefónu",
+        "step1_title": "**1. Upravte výrez fotky (posuňte alebo zmeňte veľkosť rámika):**",
+        "rotate_btn": "🔄 Otočiť fotku o 90°",
+        "zoom_frame": "Veľkosť rámika (priblíženie výrezu)",
+        "pan_x": "Posun rámika vľavo / vpravo",
+        "pan_y": "Posun rámika hore / dole",
+        "step2_title": "**2. Náhľad výsledného orezu na magnetku:**",
+        "preview_cap": "Náhľad výsledného orezu na magnetku",
+        "expander_title": "✨ Úprava jasu a farieb (voliteľné)",
+        "brightness": "Jas fotky",
+        "contrast": "Kontrast",
+        "saturation": "Sýtosť farieb (0 = čiernobiela)",
+        "sharpness": "Doostrenie",
+        "dpi_low": "Nízke rozlíšenie výrezu ({w} × {h} px, cca {dpi} DPI). Fotka môže byť po vytlačení menej ostrá – odporúčame vybrať originál z telefónu.",
+        "dpi_med": "Stredné rozlíšenie výrezu ({w} × {h} px, cca {dpi} DPI).",
+        "dpi_ok": "Rozlíšenie výrezu: {w} × {h} px (cca {dpi} DPI – vhodné na tlač).",
+        "add_to_list": "➕ Uložiť fotku do zoznamu",
+        "cart_header": "**Pridané fotky v objednávke ({count} fotiek, spolu {pcs} ks):**",
+        "pcs_unit": "ks",
+        "remove_btn": "🗑️ Odobrať",
+        "submit_btn": "✅ Odoslať fotky na výrobu",
+        "sent_msg": "Odoslané",
+        "default_cust": "Zákazník",
+    },
+    "en": {
+        "app_title": "🧲 Majami studio – Quick Photo Magnet Order & Print",
+        "tab_customer": "📱 Customer",
+        "tab_admin": "🖨️ Print",
+        "cust_sub": "Upload your photos for a fridge magnet",
+        "cust_cap": "Inner photo size: 6.9 × 9.4 cm (total cut size 8.7 × 11.2 cm including wrap-around bleed).",
+        "name_label": "Your name (or order number)",
+        "name_ph": "e.g. Peter / table 3",
+        "qty_label": "Quantity of this photo",
+        "orient_label": "Photo orientation",
+        "orient_portrait": "Portrait (6.9 × 9.4 cm)",
+        "orient_landscape": "Landscape (9.4 × 6.9 cm)",
+        "upload_label": "Choose a photo from your phone",
+        "step1_title": "**1. Adjust the photo crop (move or resize the frame):**",
+        "rotate_btn": "🔄 Rotate photo 90°",
+        "zoom_frame": "Frame size (crop zoom)",
+        "pan_x": "Move frame left / right",
+        "pan_y": "Move frame up / down",
+        "step2_title": "**2. Preview of the final magnet crop:**",
+        "preview_cap": "Final magnet crop preview",
+        "expander_title": "✨ Brightness & color adjustments (optional)",
+        "brightness": "Brightness",
+        "contrast": "Contrast",
+        "saturation": "Color saturation (0 = black & white)",
+        "sharpness": "Sharpness",
+        "dpi_low": "Low crop resolution ({w} × {h} px, approx. {dpi} DPI). The printed photo may look softer – we recommend selecting the original file from your phone.",
+        "dpi_med": "Medium crop resolution ({w} × {h} px, approx. {dpi} DPI).",
+        "dpi_ok": "Crop resolution: {w} × {h} px (approx. {dpi} DPI – suitable for printing).",
+        "add_to_list": "➕ Save photo to list",
+        "cart_header": "**Added photos in order ({count} photos, {pcs} pcs total):**",
+        "pcs_unit": "pcs",
+        "remove_btn": "🗑️ Remove",
+        "submit_btn": "✅ Send photos for production",
+        "sent_msg": "Sent",
+        "default_cust": "Customer",
+    },
+}
+
+if "lang" not in st.session_state:
+    st.session_state["lang"] = "sk"
+
 BASE_DIR = Path(__file__).parent
 FONT_PATH = BASE_DIR / "ARIAL.TTF"
 FONT_SIZE = 28
@@ -319,14 +398,44 @@ def pil_to_png_bytes(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
-# --- HLAVNÉ ROZHRANIE ---
-st.title("🧲 Majami studio – Rýchla objednávka a tlač magnetiek")
+# --- PREPÍNAČ JAZYKA HORE ---
+col_head_title, col_head_lang = st.columns([4, 1])
+with col_head_lang:
+    selected_lang = st.radio(
+        "Jazyk / Language",
+        options=["sk", "en"],
+        format_func=lambda x: "🇸🇰 SK" if x == "sk" else "🇬🇧 EN",
+        horizontal=True,
+        label_visibility="collapsed",
+        key="lang",
+    )
 
-tab_customer, tab_admin = st.tabs(["📱 Zákazník ", "🖨️ Obsluha & Tlač "])
+T = TEXTS[selected_lang]
+
+with col_head_title:
+    st.title(T["app_title"])
+
+# CSS: zarovná záložku "Tlač" na pravý okraj riadku so záložkami
+st.markdown(
+    """
+    <style>
+    div[data-testid="stTabs"] div[role="tablist"] {
+        display: flex;
+        width: 100%;
+    }
+    div[data-testid="stTabs"] div[role="tablist"] button:last-of-type {
+        margin-left: auto !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+tab_customer, tab_admin = st.tabs([T["tab_customer"], T["tab_admin"]])
 
 with tab_customer:
-    st.subheader("Nahrajte svoje fotky na magnetku")
-    st.caption("Vnútorný rozmer fotky: 6,9 × 9,4 cm (celkový výrez 8,7 × 11,2 cm vrátane okraja na zahnutie).")
+    st.subheader(T["cust_sub"])
+    st.caption(T["cust_cap"])
 
     if "pocitadlo_nahratia" not in st.session_state:
         st.session_state["pocitadlo_nahratia"] = 0
@@ -345,13 +454,13 @@ with tab_customer:
     col1, col2 = st.columns(2)
     with col1:
         customer_name = st.text_input(
-            "Vaše meno (alebo číslo objednávky)",
-            placeholder="napr. Peter / stôl 3",
+            T["name_label"],
+            placeholder=T["name_ph"],
             key="ulozene_meno_zakaznika",
         )
     with col2:
         qty = st.number_input(
-            "Počet kusov tejto fotky",
+            T["qty_label"],
             min_value=1,
             max_value=20,
             value=1,
@@ -360,14 +469,14 @@ with tab_customer:
         )
 
     orient = st.radio(
-        "Orientácia fotky",
+        T["orient_label"],
         options=["portrait", "landscape"],
-        format_func=lambda x: "Na výšku (6,9 × 9,4 cm)" if x == "portrait" else "Na šírku (9,4 × 6,9 cm)",
+        format_func=lambda x: T["orient_portrait"] if x == "portrait" else T["orient_landscape"],
         horizontal=True,
     )
 
     uploaded_file = st.file_uploader(
-        "Vyberte fotku z telefónu",
+        T["upload_label"],
         type=["jpg", "jpeg", "png", "webp"],
         key=upload_key,
     )
@@ -385,8 +494,8 @@ with tab_customer:
 
         aspect = (69, 94) if orient == "portrait" else (94, 69)
 
-        st.markdown("**1. Upravte výrez fotky (posuňte alebo zmeňte veľkosť rámika):**")
-        if st.button("🔄 Otočiť fotku o 90°", key=f"rot_btn_{st.session_state['pocitadlo_nahratia']}"):
+        st.markdown(T["step1_title"])
+        if st.button(T["rotate_btn"], key=f"rot_btn_{st.session_state['pocitadlo_nahratia']}"):
             st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
             st.rerun()
 
@@ -402,7 +511,7 @@ with tab_customer:
 
         # Ovládanie veľkosti (zoomu) a polohy rámika posuvníkmi (ľahké na mobile aj myši)
         zoom_frame = st.slider(
-            "Veľkosť rámika (priblíženie výrezu)",
+            T["zoom_frame"],
             min_value=1.0,
             max_value=2.5,
             value=1.0,
@@ -415,7 +524,7 @@ with tab_customer:
         col_fx, col_fy = st.columns(2)
         with col_fx:
             pos_x_pct = st.slider(
-                "Posun rámika vľavo / vpravo",
+                T["pan_x"],
                 min_value=-100,
                 max_value=100,
                 value=0,
@@ -424,7 +533,7 @@ with tab_customer:
             )
         with col_fy:
             pos_y_pct = st.slider(
-                "Posun rámika hore / dole",
+                T["pan_y"],
                 min_value=-100,
                 max_value=100,
                 value=0,
@@ -472,48 +581,44 @@ with tab_customer:
         eff_dpi_h = (cropped_raw.height / (final_h / DPI)) if final_h else DPI
         eff_dpi = int(round(min(eff_dpi_w, eff_dpi_h)))
 
-        # Najprv náhľad výslednej fotky na magnetku
-        preview_final = cropped_raw.resize((final_w, final_h), Image.Resampling.LANCZOS)
-
-        # Úpravy jasu, kontrastu, sýtosti a doostrenia AŽ POD NÁHĽADOM
-        st.markdown("**2. Náhľad výsledného orezu na magnetku:**")
+        # Výsledný náhľad magnetky
+        st.markdown(T["step2_title"])
         preview_placeholder = st.empty()
 
-        col_upravy, _ = st.columns([1, 1])
-        with col_upravy:
+        # Všetky úpravy (jas, kontrast, farby, doostrenie) zabalené v jednom rozbaľovacom paneli pod náhľadom
+        with st.expander(T["expander_title"], expanded=False):
             brightness = st.slider(
-                "Jas fotky",
+                T["brightness"],
                 min_value=0.5,
                 max_value=1.5,
                 value=1.0,
                 step=0.05,
                 key=f"jas_{st.session_state['pocitadlo_nahratia']}",
             )
-            with st.expander("Ďalšie úpravy (kontrast, farby, ostrosť)", expanded=False):
-                contrast = st.slider(
-                    "Kontrast",
-                    min_value=0.5,
-                    max_value=1.5,
-                    value=1.0,
-                    step=0.05,
-                    key=f"kontrast_{st.session_state['pocitadlo_nahratia']}",
-                )
-                saturation = st.slider(
-                    "Sýtosť farieb (0 = čiernobiela)",
-                    min_value=0.0,
-                    max_value=1.6,
-                    value=1.0,
-                    step=0.05,
-                    key=f"sytost_{st.session_state['pocitadlo_nahratia']}",
-                )
-                sharpness = st.slider(
-                    "Doostrenie",
-                    min_value=0.5,
-                    max_value=2.0,
-                    value=1.0,
-                    step=0.05,
-                    key=f"doostrenie_{st.session_state['pocitadlo_nahratia']}",
-                )
+            contrast = st.slider(
+                T["contrast"],
+                min_value=0.5,
+                max_value=1.5,
+                value=1.0,
+                step=0.05,
+                key=f"kontrast_{st.session_state['pocitadlo_nahratia']}",
+            )
+            saturation = st.slider(
+                T["saturation"],
+                min_value=0.0,
+                max_value=1.6,
+                value=1.0,
+                step=0.05,
+                key=f"sytost_{st.session_state['pocitadlo_nahratia']}",
+            )
+            sharpness = st.slider(
+                T["sharpness"],
+                min_value=0.5,
+                max_value=2.0,
+                value=1.0,
+                step=0.05,
+                key=f"doostrenie_{st.session_state['pocitadlo_nahratia']}",
+            )
 
         if brightness != 1.0:
             cropped_raw = ImageEnhance.Brightness(cropped_raw).enhance(brightness)
@@ -525,19 +630,16 @@ with tab_customer:
             cropped_raw = ImageEnhance.Sharpness(cropped_raw).enhance(sharpness)
 
         final_img = cropped_raw.resize((final_w, final_h), Image.Resampling.LANCZOS)
-        preview_placeholder.image(final_img, caption="Náhľad výsledného orezu na magnetku", width=240)
+        preview_placeholder.image(final_img, caption=T["preview_cap"], width=240)
 
         if eff_dpi < 150:
-            st.warning(
-                f"Nízke rozlíšenie výrezu ({cropped_raw.width} × {cropped_raw.height} px, cca {eff_dpi} DPI). "
-                "Fotka môže byť po vytlačení menej ostrá – odporúčame vybrať originál z telefónu."
-            )
+            st.warning(T["dpi_low"].format(w=cropped_raw.width, h=cropped_raw.height, dpi=eff_dpi))
         elif eff_dpi < 250:
-            st.info(f"Stredné rozlíšenie výrezu ({cropped_raw.width} × {cropped_raw.height} px, cca {eff_dpi} DPI).")
+            st.info(T["dpi_med"].format(w=cropped_raw.width, h=cropped_raw.height, dpi=eff_dpi))
         else:
-            st.caption(f"Rozlíšenie výrezu: {cropped_raw.width} × {cropped_raw.height} px (cca {eff_dpi} DPI – vhodné na tlač).")
+            st.caption(T["dpi_ok"].format(w=cropped_raw.width, h=cropped_raw.height, dpi=eff_dpi))
 
-        if st.button("➕ Uložiť fotku do zoznamu", type="secondary", use_container_width=True):
+        if st.button(T["add_to_list"], type="secondary", use_container_width=True):
             st.session_state["kosik_fotiek"].append({
                 "uid": uuid.uuid4().hex[:8],
                 "png_bytes": pil_to_png_bytes(final_img),
@@ -553,7 +655,7 @@ with tab_customer:
     if kosik:
         st.divider()
         celkom_ks = sum(item["qty"] for item in kosik)
-        st.markdown(f"**Pridané fotky v objednávke ({len(kosik)} fotiek, spolu {celkom_ks} ks):**")
+        st.markdown(T["cart_header"].format(count=len(kosik), pcs=celkom_ks))
 
         remove_uid = None
         cols_per_row = 5
@@ -563,8 +665,8 @@ with tab_customer:
             for idx_in_row, item in enumerate(row_items):
                 with cols[idx_in_row]:
                     st.image(item["png_bytes"], use_container_width=True)
-                    st.markdown(f"**{item['qty']} ks**")
-                    if st.button("🗑️ Odobrať", key=f"rm_{item['uid']}", use_container_width=True):
+                    st.markdown(f"**{item['qty']} {T['pcs_unit']}**")
+                    if st.button(T["remove_btn"], key=f"rm_{item['uid']}", use_container_width=True):
                         remove_uid = item["uid"]
 
         if remove_uid is not None:
@@ -574,8 +676,8 @@ with tab_customer:
             st.rerun()
 
         st.markdown("")
-        if st.button("✅ Odoslať fotky na výrobu", type="primary", use_container_width=True):
-            clean_name = customer_name.strip() if customer_name.strip() else "Zákazník"
+        if st.button(T["submit_btn"], type="primary", use_container_width=True):
+            clean_name = customer_name.strip() if customer_name.strip() else T["default_cust"]
             now_str = datetime.now().strftime("%H:%M:%S")
             stamp_prefix = datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -605,7 +707,7 @@ with tab_customer:
         teraz = time.time()
         if st.session_state.get("odoslane_od", 0) <= teraz < st.session_state.get("odoslane_do", 0):
             st.markdown(
-                """
+                f"""
                 <div style="
                     background-color: #FF4B4B;
                     color: white;
@@ -616,7 +718,7 @@ with tab_customer:
                     margin-top: 8px;
                     margin-bottom: 10px;
                 ">
-                    Odoslané
+                    {T["sent_msg"]}
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -632,7 +734,7 @@ with tab_customer:
     else:
         if st.session_state.get("ukaz_odoslane"):
             st.markdown(
-                """
+                f"""
                 <div style="
                     background-color: #FF4B4B;
                     color: white;
@@ -643,7 +745,7 @@ with tab_customer:
                     margin-top: 8px;
                     margin-bottom: 10px;
                 ">
-                    Odoslané
+                    {T["sent_msg"]}
                 </div>
                 """,
                 unsafe_allow_html=True,
