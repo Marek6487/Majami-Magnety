@@ -335,8 +335,7 @@ def mark_printed(order_id: str, printed: bool = True):
         lines = meta_file.read_text(encoding="utf-8").splitlines()
         new_lines = [l for l in lines if not l.startswith("printed=")]
         new_lines.append(f"printed={'true' if printed else 'false'}")
-        meta_file.write_text("
-".join(new_lines), encoding="utf-8")
+        meta_file.write_text("\n".join(new_lines), encoding="utf-8")
 
 
 def fit_photo_to_slot(photo: Image.Image, orient: str, slot: dict) -> tuple[Image.Image, int, int, int, int]:
@@ -803,8 +802,7 @@ with tab_customer:
                     order_folder.mkdir(parents=True, exist_ok=True)
 
                     (order_folder / "cropped.png").write_bytes(item["png_bytes"])
-                    meta_content = "
-".join([
+                    meta_content = "\n".join([
                         f"name={clean_name}",
                         f"phone={clean_phone}",
                         f"email={clean_email}",
