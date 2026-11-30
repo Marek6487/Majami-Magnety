@@ -360,7 +360,7 @@ with tab_customer:
     if uploaded_file is not None:
         raw_img = Image.open(uploaded_file)
         raw_img = ImageOps.exif_transpose(raw_img).convert("RGB")
-        raw_img = ImageOps.exif_transpose(raw_img).convert("RGB")
+        
 
         brightness = st.slider(
             "Jas fotky",
@@ -373,8 +373,7 @@ with tab_customer:
         if brightness != 1.0:
             raw_img = ImageEnhance.Brightness(raw_img).enhance(brightness)
 
-        preview_img = raw_img.copy()
-        preview_img.thumbnail((600, 600))
+        
         preview_img = raw_img.copy()
         preview_img.thumbnail((600, 600))
 
