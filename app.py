@@ -1,24 +1,22 @@
 import io
-import qrcode
 import os
-import uuid
+import shutil
 import time
+import uuid
+import zipfile
 from datetime import datetime
 from pathlib import Path
-import shutil
-import zipfile
-
-
 
 import fitz  # PyMuPDF
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+import qrcode
 import streamlit as st
+from streamlit_cropper import st_cropper
+
 ADMIN_TOKEN = "Majami198521"
 
 if st.query_params.get("admin") == ADMIN_TOKEN:
     st.session_state["admin_authenticated"] = True
-    
-from streamlit_cropper import st_cropper
 
 
 def make_qr_png_bytes(url: str) -> bytes:
@@ -35,19 +33,21 @@ def make_qr_png_bytes(url: str) -> bytes:
     img.save(buf, format="PNG")
     return buf.getvalue()
 
+
 st.set_page_config(
     page_title="Majami Laser – Fotomagnetky",
     page_icon="🧲",
     layout="wide",
 )
 
-BASE_DIR = Path(__file__).parent
+BASE_DIR = Path(_file_).parent
 ORDERS_DIR = BASE_DIR / "objednavky"
 ORDERS_DIR.mkdir(exist_ok=True)
 
 ADMIN_PASSWORD = "Majami198521"
 
 BACKUP_DIR = ORDERS_DIR.parent / "zalohy_objednavok"
+
 
 def create_orders_backup_zip() -> tuple[Path, int]:
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
@@ -64,6 +64,7 @@ def create_orders_backup_zip() -> tuple[Path, int]:
 
     return zip_path, len(order_folders)
 
+
 def delete_printed_orders(orders_list: list[dict]) -> int:
     deleted_count = 0
     for o in orders_list:
@@ -74,7 +75,8 @@ def delete_printed_orders(orders_list: list[dict]) -> int:
                 deleted_count += 1
     return deleted_count
 
-# Názov tvojho PDF podkladu na A4
+
+# Šablóny na A4
 TEMPLATE_PATHS = {
     1: BASE_DIR / "sablona 1.pdf",
     2: BASE_DIR / "sablona 2.pdf",
@@ -93,44 +95,41 @@ def mm_to_px(mm: float) -> int:
     return int(round((mm / 25.4) * DPI))
 
 
-def mm_to_pt(mm: float) -> float:
-    return (mm / 25.4) * 72.0
-
-
 # Rozmery vnútornej fotky (69 x 94 mm)
 INNER_W_MM = 69.0
 INNER_H_MM = 94.0
 
 # 5 pozícií na A4 (x_mm, y_mm, w_mm, h_mm, rot)
 SLOTS_MM = [
-    {"x": 12.0, "y": 13.5,  "w": 94.0, "h": 69.0, "rot": 0},    # 1. vľavo hore
-    {"x": 12.0,  "y": 112.8, "w": 94.0, "h": 69.0, "rot": 0},    # 2. vľavo stred
-    {"x": 12.0,  "y": 215.0, "w": 94.0, "h": 69.0, "rot": 0},    # 3. vľavo dole
-    {"x": 129.5, "y": 12.0,  "w": 69.0, "h": 94.0, "rot": 0},   # 4. vpravo hore
-    {"x": 129.5, "y": 190.0, "w": 69.0, "h": 94.0, "rot": 0},   # 5. vpravo dole
+    {"x": 12.0, "y": 13.5,  "w": 94.0, "h": 69.0, "rot": 0},
+    {"x": 12.0, "y": 112.8, "w": 94.0, "h": 69.0, "rot": 0},
+    {"x": 12.0, "y": 215.0, "w": 94.0, "h": 69.0, "rot": 0},
+    {"x": 129.5, "y": 12.0, "w": 69.0, "h": 94.0, "rot": 0},
+    {"x": 129.5, "y": 190.0, "w": 69.0, "h": 94.0, "rot": 0},
 ]
 
 SLOTS_4_MM = [
-    {"x": 20.1,  "y": 12.0,  "w": 69.0, "h": 94.0, "rot": 0},    # 1. vľavo hore
-    {"x": 120.3, "y": 12.0,  "w": 69.0, "h": 94.0, "rot": 0},    # 2. vpravo hore
-    {"x": 20.1,  "y": 191.01, "w": 69.0, "h": 94.0, "rot": 0},    # 3. vľavo dole
-    {"x": 120.3, "y": 191.01, "w": 69.0, "h": 94.0, "rot": 0},    # 4. vpravo dole
+    {"x": 20.1,  "y": 12.0,   "w": 69.0, "h": 94.0, "rot": 0},
+    {"x": 120.3, "y": 12.0,   "w": 69.0, "h": 94.0, "rot": 0},
+    {"x": 20.1,  "y": 191.01, "w": 69.0, "h": 94.0, "rot": 0},
+    {"x": 120.3, "y": 191.01, "w": 69.0, "h": 94.0, "rot": 0},
 ]
 
 SLOTS_1_MM = [
-    {"x": 20.1,  "y": 12.0,  "w": 69.0, "h": 94.0, "rot": 0},    # 1 foto
+    {"x": 20.1, "y": 12.0, "w": 69.0, "h": 94.0, "rot": 0},
 ]
 
 SLOTS_2_MM = [
-    {"x": 20.1,  "y": 12.0, "w": 69.0, "h": 94.0, "rot": 0},   # 1. fotka (ľavý rámček)
-    {"x": 120.3, "y": 12.0, "w": 69.0, "h": 94.0, "rot": 0},   # 2. fotka (pravý rámček)
+    {"x": 20.1,  "y": 12.0, "w": 69.0, "h": 94.0, "rot": 0},
+    {"x": 120.3, "y": 12.0, "w": 69.0, "h": 94.0, "rot": 0},
 ]
 
 SLOTS_3_MM = [
-    {"x": 20.1, "y": 12.0,  "w": 69.0, "h": 94.0, "rot": 0},   # 1. vľavo hore (nastojato)
-    {"x": 120.3, "y": 12.0, "w": 69.0, "h": 94.0, "rot":  0},   # 2. vľavo stred (naležato)
-    {"x": 20.1, "y": 191.01, "w": 69.0, "h": 94.0, "rot": 0},   # 3. vľavo dole (nastojato)
+    {"x": 20.1,  "y": 12.0,   "w": 69.0, "h": 94.0, "rot": 0},
+    {"x": 120.3, "y": 12.0,   "w": 69.0, "h": 94.0, "rot": 0},
+    {"x": 20.1,  "y": 191.01, "w": 69.0, "h": 94.0, "rot": 0},
 ]
+
 SLOTS_BY_COUNT = {
     5: SLOTS_MM,
     4: SLOTS_4_MM,
@@ -148,9 +147,9 @@ LABEL_POS_BY_COUNT = {
         1: (150.0, 4.0),
     },
     3: {
-        0: (50.0, 4.0),     # 1. fotka (vľavo hore)
-        1: (150.0, 4.0),    # 2. fotka (vpravo hore)
-        2: (50.0, 183.0),   # 3. fotka (vľavo dole)
+        0: (50.0, 4.0),
+        1: (150.0, 4.0),
+        2: (50.0, 183.0),
     },
     4: {
         0: (50.0, 4.0),
@@ -160,7 +159,7 @@ LABEL_POS_BY_COUNT = {
     },
     5: {
         0: (52.0, 5.0),
-        1: (52.0, 104.8),
+        1: (52.0, 104.😎,
         2: (52.0, 206.6),
         3: (160, 4.0),
         4: (160, 182.0),
@@ -228,7 +227,7 @@ def fit_photo_to_slot(photo: Image.Image, orient: str, slot: dict) -> tuple[Imag
     return fitted, px, py, target_w_px, target_h_px
 
 
-def render_a4_pdf(slot_items: list[dict], summary_names: list[str]) -> bytes:
+def render_a4_png_bytes(slot_items: list[dict]) -> bytes:
     count = len(slot_items)
     active_template = TEMPLATE_PATHS.get(count, TEMPLATE_PATHS[5])
     active_slots = SLOTS_BY_COUNT.get(count, SLOTS_MM)
@@ -239,7 +238,6 @@ def render_a4_pdf(slot_items: list[dict], summary_names: list[str]) -> bytes:
     if not active_template.exists():
         raise FileNotFoundError(f"Nenašiel sa súbor šablóny: {active_template}")
 
-    # Render PDF šablóny na 300 DPI obrázok
     doc = fitz.open(str(active_template))
     page = doc[0]
     zoom = DPI / 72.0
@@ -250,22 +248,23 @@ def render_a4_pdf(slot_items: list[dict], summary_names: list[str]) -> bytes:
 
     sheet_label_pos = LABEL_POS_BY_COUNT.get(count, {})
     draw = ImageDraw.Draw(sheet_img)
-    font = None 
+    font = None
     for p in [
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ]:
-            try:
-                font = ImageFont.truetype(p, 26)
-                break
-            except Exception:
-                pass
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]:
+        try:
+            font = ImageFont.truetype(p, 26)
+            break
+        except Exception:
+            pass
     if font is None:
-            try:
-                font = ImageFont.load_default(size=26)
-            except Exception:
-                font = ImageFont.load_default()
+        try:
+            font = ImageFont.load_default(size=26)
+        except Exception:
+            font = ImageFont.load_default()
+
     for idx, slot in enumerate(active_slots):
         if idx >= len(slot_items) or slot_items[idx] is None:
             continue
@@ -274,7 +273,7 @@ def render_a4_pdf(slot_items: list[dict], summary_names: list[str]) -> bytes:
         photo = ImageOps.exif_transpose(Image.open(item["img_path"])).convert("RGB")
         orient = item.get("orient", "portrait")
 
-        fitted, px, py, w_px, h_px = fit_photo_to_slot(photo, orient, slot)
+        fitted, px, py, _, _ = fit_photo_to_slot(photo, orient, slot)
         sheet_img.paste(fitted, (px, py))
 
         label_text = item.get("label", f"Foto {idx + 1}")
@@ -288,35 +287,26 @@ def render_a4_pdf(slot_items: list[dict], summary_names: list[str]) -> bytes:
 
         draw.text((lx, ly), label_text, fill=(0, 0, 0), font=font)
 
-    # Uloženie výsledného hárku do PDF (210 x 297 mm)
-    out_doc = fitz.open()
-    out_page = out_doc.new_page(width=mm_to_pt(A4_W_MM), height=mm_to_pt(A4_H_MM))
-
     img_buf = io.BytesIO()
-    sheet_img.save(img_buf, format="JPEG", quality=95, dpi=(DPI, DPI))
-    img_buf.seek(0)
-
-    rect = fitz.Rect(0, 0, mm_to_pt(A4_W_MM), mm_to_pt(A4_H_MM))
-    out_page.insert_image(rect, stream=img_buf.getvalue())
-
-    pdf_bytes = out_doc.tobytes()
-    out_doc.close()
-    return pdf_bytes
+    sheet_img.save(img_buf, format="PNG", dpi=(DPI, DPI), optimize=True)
+    return img_buf.getvalue()
 
 
-def render_multi_page_a4_pdf(all_items: list[dict], summary_names: list[str]) -> bytes:
+def render_multi_page_a4_png(all_items: list[dict]) -> tuple[bytes, str, str]:
     chunks = [all_items[i : i + 5] for i in range(0, len(all_items), 5)]
-    merged_doc = fitz.open()
+    stamp = datetime.now().strftime("%H%M%S")
 
-    for chunk in chunks:
-        single_pdf_bytes = render_a4_pdf(chunk, summary_names)
-        part_doc = fitz.open(stream=single_pdf_bytes, filetype="pdf")
-        merged_doc.insert_pdf(part_doc)
-        part_doc.close()
+    if len(chunks) == 1:
+        png_bytes = render_a4_png_bytes(chunks[0])
+        return png_bytes, f"magnetky_A4_{stamp}.png", "image/png"
 
-    out_bytes = merged_doc.tobytes()
-    merged_doc.close()
-    return out_bytes
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for idx, chunk in enumerate(chunks, start=1):
+            png_bytes = render_a4_png_bytes(chunk)
+            zf.writestr(f"magnetky_A4_strana_{idx}.png", png_bytes)
+
+    return zip_buf.getvalue(), f"magnetky_A4_{stamp}.zip", "application/zip"
 
 
 # --- HLAVNÉ ROZHRANIE ---
@@ -328,19 +318,18 @@ with tab_customer:
     st.subheader("Nahrajte svoju fotku na magnetku")
     st.caption("Vnútorný rozmer fotky: 6,9 × 9,4 cm (celkový výrez 8,7 × 11,2 cm vrátane okraja na zahnutie).")
 
-            
     if "pocitadlo_nahratia" not in st.session_state:
         st.session_state["pocitadlo_nahratia"] = 0
     if "ulozene_meno_zakaznika" not in st.session_state:
         st.session_state["ulozene_meno_zakaznika"] = ""
-    
+
     col1, col2 = st.columns(2)
     with col1:
         customer_name = st.text_input(
-        "Vaše meno (alebo číslo objednávky)",
-        placeholder="napr. Peter / stôl 3",
-        key="ulozene_meno_zakaznika",
-    )
+            "Vaše meno (alebo číslo objednávky)",
+            placeholder="napr. Peter / stôl 3",
+            key="ulozene_meno_zakaznika",
+        )
     with col2:
         qty = st.number_input(
             "Počet kusov rovnakej fotky",
@@ -405,7 +394,7 @@ with tab_customer:
             order_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:5]}"
             order_folder = ORDERS_DIR / order_id
             order_folder.mkdir(parents=True, exist_ok=True)
-            
+
             final_img.save(order_folder / "cropped.png", format="PNG", dpi=(DPI, DPI))
             meta_content = "\n".join([
                 f"name={clean_name}",
@@ -420,7 +409,6 @@ with tab_customer:
             st.session_state["odoslane_od"] = time.time() + 0.2
             st.session_state["odoslane_do"] = time.time() + 3.2
             st.rerun()
-
 
     if uploaded_file is None:
         teraz = time.time()
@@ -450,10 +438,6 @@ with tab_customer:
         else:
             st.session_state.pop("odoslane_od", None)
             st.session_state.pop("odoslane_do", None)
-
-
-
-
     else:
         if st.session_state.get("ukaz_odoslane"):
             st.markdown(
@@ -476,30 +460,27 @@ with tab_customer:
             st.session_state["ukaz_odoslane"] = False
             time.sleep(3.0)
             st.rerun()
-
         else:
             st.session_state.pop("faza_odoslania", None)
             st.session_state.pop("odoslane_do", None)
-            
-with tab_admin:
 
+with tab_admin:
     if not st.session_state.get("admin_authenticated"):
-            st.markdown("### Prihlásenie pre obsluhu")
-            pwd = st.text_input("Zadaj heslo:", type="password", key="admin_pwd_input")
-            if st.button("Prihlásiť sa", key="admin_login_btn"):
-                if pwd == ADMIN_PASSWORD:
-                    st.session_state["admin_authenticated"] = True
-                    st.query_params["admin"] = ADMIN_TOKEN
-                    st.rerun()
-                else:
-                    st.error("Nesprávne heslo.")
-            st.stop()
+        st.markdown("### Prihlásenie pre obsluhu")
+        pwd = st.text_input("Zadaj heslo:", type="password", key="admin_pwd_input")
+        if st.button("Prihlásiť sa", key="admin_login_btn"):
+            if pwd == ADMIN_PASSWORD:
+                st.session_state["admin_authenticated"] = True
+                st.query_params["admin"] = ADMIN_TOKEN
+                st.rerun()
+            else:
+                st.error("Nesprávne heslo.")
+        st.stop()
 
     if st.button("Odhlásiť sa zo správy", key="admin_logout_btn"):
-            st.session_state["admin_authenticated"] = False
-            st.query_params.pop("admin", None)
-            st.rerun()
-
+        st.session_state["admin_authenticated"] = False
+        st.query_params.pop("admin", None)
+        st.rerun()
 
     st.subheader("Prijaté fotky a generovanie hárku A4 (5 pozícií)")
 
@@ -537,9 +518,7 @@ with tab_admin:
                     "orient": o["orient"],
                 })
 
-        selected_for_sheet = expanded_slots[:5]
         all_for_sheet = expanded_slots
-        names_on_sheet = [s["label"] for s in all_for_sheet]
 
         st.markdown(f"Náhľad všetkých nezotlačených fotiek ({len(all_for_sheet)} ks, po max. 5 na stranu A4):")
         n_items = len(all_for_sheet)
@@ -553,25 +532,29 @@ with tab_admin:
                         st.image(str(s["img_path"]), caption=f"Poz. {pos_num}: {s['label']}", use_container_width=True)
 
         if all_for_sheet and any(p.exists() for p in TEMPLATE_PATHS.values()):
-            if st.button("🖨️Vygenerovať tlačové PDF (A4 - 300 DPI)", type="primary"):
-                pdf_bytes = render_multi_page_a4_pdf(all_for_sheet, names_on_sheet)
-                st.session_state["last_pdf"] = pdf_bytes
-                st.session_state["last_pdf_slots"] = all_for_sheet
+            if st.button("🖨️ Vygenerovať tlačové PNG (A4 - 300 DPI)", type="primary"):
+                png_data, file_name, mime_type = render_multi_page_a4_png(all_for_sheet)
+                st.session_state["last_png_data"] = png_data
+                st.session_state["last_png_name"] = file_name
+                st.session_state["last_png_mime"] = mime_type
+                st.session_state["last_png_slots"] = all_for_sheet
 
-        if "last_pdf" in st.session_state:
+        if "last_png_data" in st.session_state:
             st.download_button(
-                label="⬇️ Stiahnuť hotové PDF na tlač (A4)",
-                data=st.session_state["last_pdf"],
-                file_name=f"magnetky_A4_{datetime.now().strftime('%H%M%S')}.pdf",
-                mime="application/pdf",
+                label="⬇️ Stiahnuť hotový hárok na tlač (PNG / ZIP)",
+                data=st.session_state["last_png_data"],
+                file_name=st.session_state["last_png_name"],
+                mime=st.session_state["last_png_mime"],
                 type="primary",
             )
             if st.button("✔️ Označiť tieto položky ako vytlačené"):
-                used_ids = {s["order_id"] for s in st.session_state.get("last_pdf_slots", [])}
+                used_ids = {s["order_id"] for s in st.session_state.get("last_png_slots", [])}
                 for oid in used_ids:
                     mark_printed(oid, True)
-                st.session_state.pop("last_pdf", None)
-                st.session_state.pop("last_pdf_slots", None)
+                st.session_state.pop("last_png_data", None)
+                st.session_state.pop("last_png_name", None)
+                st.session_state.pop("last_png_mime", None)
+                st.session_state.pop("last_png_slots", None)
                 st.rerun()
 
         st.divider()
@@ -590,15 +573,14 @@ with tab_admin:
                     if st.button("Vrátiť do tlače", key=f"re_{o['id']}"):
                         mark_printed(o["id"], False)
                         st.rerun()
+
         st.divider()
         st.markdown("### Zálohovanie prijatých fotiek")
         st.divider()
         st.markdown("### Čistenie už vytlačených objednávok")
-        
-        
 
         printed_orders = [o for o in orders if o.get("printed")]
-        st.write(f"Pripravených na vymazanie (už vytlačené): *{len(printed_orders)}*")
+        st.write(f"Pripravených na vymazanie (už vytlačené): {len(printed_orders)}")
 
         def _run_delete_printed():
             removed_cnt = delete_printed_orders(printed_orders)
@@ -620,6 +602,7 @@ with tab_admin:
             )
         else:
             st.caption("Momentálne nie sú žiadne vytlačené objednávky na zmazanie.")
+
         if st.button("💾 Vytvoriť zálohu všetkých objednávok (.zip)"):
             zip_path, count_folders = create_orders_backup_zip()
             if count_folders == 0:
@@ -642,18 +625,18 @@ with tab_admin:
         st.markdown("### QR kód pre mobilné nahrávanie")
 
         qr_url = st.text_input(
-         "Zadaj adresu (URL), na ktorú má QR kód viesť:",
-         value="",
-         placeholder="napr. https://tvoja-appka.streamlit.app",
-         key="qr_target_url",
+            "Zadaj adresu (URL), na ktorú má QR kód viesť:",
+            value="",
+            placeholder="napr. https://tvoja-appka.streamlit.app",
+            key="qr_target_url",
         )
 
         if qr_url.strip():
-         qr_bytes = make_qr_png_bytes(qr_url)
-         st.image(qr_bytes, caption=qr_url.strip(), width=240)
-         st.download_button(
-             label="⬇️ Stiahnuť QR kód (.png)",
-             data=qr_bytes,
-             file_name="qr_kod_fotky.png",
-             mime="image/png",
-         )
+            qr_bytes = make_qr_png_bytes(qr_url)
+            st.image(qr_bytes, caption=qr_url.strip(), width=240)
+            st.download_button(
+                label="⬇️ Stiahnuť QR kód (.png)",
+                data=qr_bytes,
+                file_name="qr_kod_fotky.png",
+                mime="image/png",
+            )
