@@ -109,30 +109,22 @@ def render_price_table_html(lang: str) -> str:
         rows = [
             ("1 pc", "€3.50", "€3.50 / pc"),
             ("3 pcs", "€10.00", "€3.33 / pc"),
-            ("4 pcs", "€13.20", "€3.30 / pc"),
-            ("5 pcs", "€15.00", "€3.00 / pc"),
-            ("6 pcs", "€18.00", "€3.00 / pc"),
-            ("8 pcs", "€24.00", "€3.00 / pc"),
-            ("10 pcs", "€25.00", "€2.50 / pc"),
-            ("15 pcs", "€37.50", "€2.50 / pc"),
-            ("40 pcs", "€80.00", "€2.00 / pc"),
+            ("from 5 pcs", "€3.00 / pc", "5 pcs = €15.00"),
+            ("from 10 pcs", "€2.50 / pc", "10 pcs = €25.00"),
+            ("from 40 pcs", "€2.00 / pc", "40 pcs = €80.00"),
         ]
         ship_line = "<strong>Shipping:</strong> €3.50 &nbsp;|&nbsp; <strong>Free over €50.00</strong> &nbsp;|&nbsp; <strong>Bulk / in-person pickup:</strong> individual price"
-        hdr_qty, hdr_price, hdr_unit = "Quantity", "Price", "Unit price"
+        hdr_qty, hdr_price, hdr_note = "Quantity", "Price", "Example / Note"
     else:
         rows = [
             ("1 ks", "3,50 €", "3,50 € / ks"),
             ("3 ks", "10,00 €", "3,33 € / ks"),
-            ("4 ks", "13,20 €", "3,30 € / ks"),
-            ("5 ks", "15,00 €", "3,00 € / ks"),
-            ("6 ks", "18,00 €", "3,00 € / ks"),
-            ("8 ks", "24,00 €", "3,00 € / ks"),
-            ("10 ks", "25,00 €", "2,50 € / ks"),
-            ("15 ks", "37,50 €", "2,50 € / ks"),
-            ("40 ks", "80,00 €", "2,00 € / ks"),
+            ("od 5 ks", "3,00 € / ks", "5 ks = 15,00 €"),
+            ("od 10 ks", "2,50 € / ks", "10 ks = 25,00 €"),
+            ("od 40 ks", "2,00 € / ks", "40 ks = 80,00 €"),
         ]
         ship_line = "<strong>Poštovné:</strong> 3,50 € &nbsp;|&nbsp; <strong>Nad 50,00 € zadarmo</strong> &nbsp;|&nbsp; <strong>Vecný odber:</strong> cena individuálna"
-        hdr_qty, hdr_price, hdr_unit = "Počet", "Cena spolu", "Cena za kus"
+        hdr_qty, hdr_price, hdr_note = "Počet", "Cena", "Orientačne"
 
     tr_html = "".join(
         f"<tr><td style='padding:6px 10px;border-bottom:1px solid #e6ebf2;font-weight:600;'>{q}</td>"
@@ -148,7 +140,7 @@ def render_price_table_html(lang: str) -> str:
           <tr style="background:#eef3f9;text-align:left;">
             <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_qty}</th>
             <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_price}</th>
-            <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_unit}</th>
+            <th style="padding:6px 10px;border-bottom:2px solid #cbd5e1;">{hdr_note}</th>
           </tr>
         </thead>
         <tbody>{tr_html}</tbody>
@@ -608,7 +600,7 @@ T = TEXTS[selected_lang]
 with col_head_title:
     _logo_path = BASE_DIR / "logo_majami_studio.jpg"
     if _logo_path.exists():
-        st.image(str(_logo_path), width=230)
+        st.image(str(_logo_path), width=320)
     else:
         st.markdown("### Majami studio")
     st.markdown(f"<div style='font-size:1.05rem;font-weight:500;margin-top:-6px;margin-bottom:4px;'>{T['app_subtitle']}</div>", unsafe_allow_html=True)
