@@ -40,7 +40,7 @@ st.set_page_config(
     layout="wide",
 )
 
-BASE_DIR = Path(_file_).parent
+BASE_DIR = Path(__file__).parent
 ORDERS_DIR = BASE_DIR / "objednavky"
 ORDERS_DIR.mkdir(exist_ok=True)
 
