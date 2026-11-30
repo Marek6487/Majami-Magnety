@@ -250,22 +250,24 @@ def render_a4_png_bytes(slot_items: list[dict]) -> bytes:
 
     sheet_label_pos = LABEL_POS_BY_COUNT.get(count, {})
     draw = ImageDraw.Draw(sheet_img)
+
     font = None
-    for p in [
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    ]:
-        try:
-            font = ImageFont.truetype(p, 26)
-            break
-        except Exception:
-            pass
+    candidate_fonts = [
+        FONT_PATH,
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    ]
+    for fp in candidate_fonts:
+        if fp.exists():
+            try:
+                font = ImageFont.truetype(str(fp), FONT_SIZE)
+                break
+            except Exception:
+                pass
+
     if font is None:
-        try:
-            font = ImageFont.load_default(size=26)
-        except Exception:
-            font = ImageFont.load_default()
+        font = ImageFont.load_default()
 
     for idx, slot in enumerate(active_slots):
         if idx >= len(slot_items) or slot_items[idx] is None:
