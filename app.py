@@ -162,12 +162,12 @@ TEXTS = {
         "tab_customer": "📱 Zákazník",
         "tab_admin": "🖨️ Tlač",
         "cust_sub": "Nahrajte svoje fotky na magnetku",
-        "cust_cap": "Vnútorný rozmer fotky: 6,9 × 9,4 cm.",
+        "cust_cap": "Rozmer fotomagnetky: 6,5 × 9 cm.",
         "qty_label": "Počet kusov tejto fotky",
         "orient_label": "Orientácia fotky",
-        "orient_portrait": "Na výšku (6,9 × 9,4 cm)",
-        "orient_landscape": "Na šírku (9,4 × 6,9 cm)",
-        "upload_label": "Vyberte fotku z telefónu",
+        "orient_portrait": "6.5x9",
+        "orient_landscape": "9x6.5",
+        "upload_label": "Vyberte fotku",
         "step1_title": "**1. Upravte výrez fotky (posuňte alebo zmeňte veľkosť rámika):**",
         "rotate_btn": "🔄 Otočiť fotku o 90°",
         "zoom_frame": "Veľkosť rámika (priblíženie výrezu)",
@@ -226,12 +226,12 @@ TEXTS = {
         "tab_customer": "📱 Customer",
         "tab_admin": "🖨️ Print",
         "cust_sub": "Upload your photos for a fridge magnet",
-        "cust_cap": "Inner photo size: 6.9 × 9.4 cm.",
+        "cust_cap": "Photo magnet size: 6.5 × 9 cm.",
         "qty_label": "Quantity of this photo",
         "orient_label": "Photo orientation",
-        "orient_portrait": "Portrait (6.9 × 9.4 cm)",
-        "orient_landscape": "Landscape (9.4 × 6.9 cm)",
-        "upload_label": "Choose a photo from your phone",
+        "orient_portrait": "6.5x9",
+        "orient_landscape": "9x6.5",
+        "upload_label": "Choose a photo",
         "step1_title": "**1. Adjust the photo crop (move or resize the frame):**",
         "rotate_btn": "🔄 Rotate photo 90°",
         "zoom_frame": "Frame size (crop zoom)",
@@ -634,11 +634,15 @@ with col_head_title:
 st.markdown(
     """
     <style>
-    div[data-testid="stTabs"] div[role="tablist"] {
-        display: flex;
-        width: 100%;
+    div[data-testid="stTabs"] [role="tablist"],
+    div[data-baseweb="tab-list"] {
+        display: flex !important;
+        width: 100% !important;
     }
-    div[data-testid="stTabs"] div[role="tablist"] button:last-of-type {
+    div[data-testid="stTabs"] [role="tablist"] > button:last-child,
+    div[data-testid="stTabs"] [role="tablist"] > div:last-child,
+    div[data-baseweb="tab-list"] > button:last-child,
+    div[data-baseweb="tab-list"] > div:last-child {
         margin-left: auto !important;
     }
     </style>
