@@ -108,20 +108,20 @@ def render_price_table_html(lang: str) -> str:
     if lang == "en":
         rows = [
             ("1 pc", "€3.50"),
-            ("from 3 pcs", "€10.00 (3 pcs) / €3.33 / pc"),
-            ("from 5 pcs", "€3.00 / pc"),
-            ("from 10 pcs", "€2.50 / pc"),
-            ("from 40 pcs", "€2.00 / pc"),
+            ("from 3 pcs", "€10.00 / €3.33 / pc"),
+            ("from 5 pcs", "€15.00 / €3.00 / pc"),
+            ("from 10 pcs", "€25.00 / €2.50 / pc"),
+            ("from 40 pcs", "€80.00 / €2.00 / pc"),
         ]
         ship_line = "<strong>Shipping:</strong> €3.50 (free over €50.00)<br><strong>Larger orders:</strong> individual price"
         hdr_qty, hdr_price = "Quantity", "Price"
     else:
         rows = [
             ("1 ks", "3,50 €"),
-            ("od 3 ks", "10,00 € (3 ks) / 3,33 € / ks"),
-            ("od 5 ks", "3,00 € / ks"),
-            ("od 10 ks", "2,50 € / ks"),
-            ("od 40 ks", "2,00 € / ks"),
+            ("od 3 ks", "10,00 € / 3,33 € / ks"),
+            ("od 5 ks", "15,00 € / 3,00 € / ks"),
+            ("od 10 ks", "25,00 € / 2,50 € / ks"),
+            ("od 40 ks", "80,00 € / 2,00 € / ks"),
         ]
         ship_line = "<strong>Poštovné:</strong> 3,50 € (nad 50,00 € zadarmo)<br><strong>Väčší odber:</strong> cena individuálna"
         hdr_qty, hdr_price = "Počet", "Cena"
@@ -162,7 +162,7 @@ TEXTS = {
         "tab_customer": "📱 Zákazník",
         "tab_admin": "🖨️ Tlač",
         "cust_sub": "Nahrajte svoje fotky na magnetku",
-        "cust_cap": "Vnútorný rozmer fotky: 6,9 × 9,4 cm (celkový výrez 8,7 × 11,2 cm vrátane okraja na zahnutie).",
+        "cust_cap": "Vnútorný rozmer fotky: 6,9 × 9,4 cm.",
         "qty_label": "Počet kusov tejto fotky",
         "orient_label": "Orientácia fotky",
         "orient_portrait": "Na výšku (6,9 × 9,4 cm)",
@@ -226,7 +226,7 @@ TEXTS = {
         "tab_customer": "📱 Customer",
         "tab_admin": "🖨️ Print",
         "cust_sub": "Upload your photos for a fridge magnet",
-        "cust_cap": "Inner photo size: 6.9 × 9.4 cm (total cut size 8.7 × 11.2 cm including wrap-around bleed).",
+        "cust_cap": "Inner photo size: 6.9 × 9.4 cm.",
         "qty_label": "Quantity of this photo",
         "orient_label": "Photo orientation",
         "orient_portrait": "Portrait (6.9 × 9.4 cm)",
@@ -651,7 +651,7 @@ tab_customer, tab_admin = st.tabs([T["tab_customer"], T["tab_admin"]])
 with tab_customer:
     st.subheader(T["cust_sub"])
     st.caption(T["cust_cap"])
-    with st.expander(T["price_list_title"], expanded=True):
+    with st.expander(T["price_list_title"], expanded=False):
         st.markdown(render_price_table_html(selected_lang), unsafe_allow_html=True)
 
     if "pocitadlo_nahratia" not in st.session_state:
