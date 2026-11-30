@@ -34,6 +34,21 @@ def make_qr_png_bytes(url: str) -> bytes:
     return buf.getvalue()
 
 
+def normalize_email(raw_email: str) -> str:
+    val = raw_email.strip()
+    if not val:
+        return ""
+    if "@" not in val:
+        return f"@{val}"
+    return val
+
+
+def format_full_address(city: str, street: str, house_no: str, psc: str) -> str:
+    street_part = " ".join(part for part in [street.strip(), house_no.strip()] if part)
+    city_part = " ".join(part for part in [psc.strip(), city.strip()] if part)
+    return ", ".join(part for part in [street_part, city_part] if part)
+
+
 st.set_page_config(
     page_title="Majami Laser – Fotomagnetky",
     page_icon="🧲",
@@ -75,13 +90,19 @@ TEXTS = {
         "contact_header": "**Údaje pre odoslanie a kontakt:**",
         "name_label": "Meno a priezvisko *",
         "name_ph": "napr. Ján Novák",
-        "phone_label": "Telefónne číslo *",
+        "phone_label": "Telefónne číslo",
         "phone_ph": "napr. 0900 123 456",
-        "email_label": "E-mail",
-        "email_ph": "napr. jan.novak@email.sk",
-        "address_label": "Adresa na zaslanie (ulica, číslo, PSČ, mesto)",
-        "address_ph": "napr. Hlavná 12, 956 12 Preseľany (alebo osobný odber)",
-        "missing_required": "Prosím vyplňte povinné polia označené hviezdičkou (*): Meno a priezvisko a Telefónne číslo.",
+        "email_label": "E-mail (zavináč @ doplníme automaticky)",
+        "email_ph": "napr. jan.novak@email.sk alebo @email.sk",
+        "city_label": "Mesto",
+        "city_ph": "napr. Preseľany",
+        "street_label": "Ulica",
+        "street_ph": "napr. Hlavná",
+        "house_no_label": "Číslo domu",
+        "house_no_ph": "napr. 12",
+        "psc_label": "PSČ",
+        "psc_ph": "napr. 956 12",
+        "missing_required": "Prosím vyplňte povinné pole označené hviezdičkou (*): Meno a priezvisko.",
         "submit_btn": "✅ Odoslať fotky na výrobu",
         "sent_msg": "Odoslané! Ďakujeme za objednávku.",
         "default_cust": "Zákazník",
@@ -119,13 +140,19 @@ TEXTS = {
         "contact_header": "**Shipping & contact details:**",
         "name_label": "Full name *",
         "name_ph": "e.g. John Smith",
-        "phone_label": "Phone number *",
+        "phone_label": "Phone number",
         "phone_ph": "e.g. +421 900 123 456",
-        "email_label": "E-mail",
+        "email_label": "E-mail (@ added automatically if missing)",
         "email_ph": "e.g. john@email.com",
-        "address_label": "Shipping address (street, ZIP, city)",
-        "address_ph": "e.g. Main St 12, 956 12 Preseľany (or local pickup)",
-        "missing_required": "Please fill in the required fields marked with (*): Full name and Phone number.",
+        "city_label": "City",
+        "city_ph": "e.g. Preseľany",
+        "street_label": "Street",
+        "street_ph": "e.g. Main St",
+        "house_no_label": "House number",
+        "house_no_ph": "e.g. 12",
+        "psc_label": "Postal code / ZIP",
+        "psc_ph": "e.g. 956 12",
+        "missing_required": "Please fill in the required field marked with (*): Full name.",
         "submit_btn": "✅ Send photos for production",
         "sent_msg": "Sent! Thank you for your order.",
         "default_cust": "Customer",
@@ -277,12 +304,21 @@ def load_orders():
                     if "=" in line:
                         k, v = line.split("=", 1)
                         meta[k] = v
+                city = meta.get("city", "")
+                street = meta.get("street", "")
+                house_no = meta.get("house_no", "")
+                psc = meta.get("psc", "")
+                full_addr = meta.get("address", "") or format_full_address(city, street, house_no, psc)
                 orders.append({
                     "id": folder.name,
                     "name": meta.get("name", "Zákazník"),
                     "phone": meta.get("phone", ""),
                     "email": meta.get("email", ""),
-                    "address": meta.get("address", ""),
+                    "city": city,
+                    "street": street,
+                    "house_no": house_no,
+                    "psc": psc,
+                    "address": full_addr,
                     "qty": int(meta.get("qty", "1")),
                     "orient": meta.get("orient", "portrait"),
                     "time": meta.get("time", ""),
@@ -299,7 +335,8 @@ def mark_printed(order_id: str, printed: bool = True):
         lines = meta_file.read_text(encoding="utf-8").splitlines()
         new_lines = [l for l in lines if not l.startswith("printed=")]
         new_lines.append(f"printed={'true' if printed else 'false'}")
-        meta_file.write_text("\n".join(new_lines), encoding="utf-8")
+        meta_file.write_text("
+".join(new_lines), encoding="utf-8")
 
 
 def fit_photo_to_slot(photo: Image.Image, orient: str, slot: dict) -> tuple[Image.Image, int, int, int, int]:
@@ -458,14 +495,17 @@ with tab_customer:
 
     if "pocitadlo_nahratia" not in st.session_state:
         st.session_state["pocitadlo_nahratia"] = 0
-    if "ulozene_meno_zakaznika" not in st.session_state:
-        st.session_state["ulozene_meno_zakaznika"] = ""
-    if "ulozene_telefon_zakaznika" not in st.session_state:
-        st.session_state["ulozene_telefon_zakaznika"] = ""
-    if "ulozene_email_zakaznika" not in st.session_state:
-        st.session_state["ulozene_email_zakaznika"] = ""
-    if "ulozene_adresa_zakaznika" not in st.session_state:
-        st.session_state["ulozene_adresa_zakaznika"] = ""
+    for k, default_v in [
+        ("ulozene_meno_zakaznika", ""),
+        ("ulozene_telefon_zakaznika", ""),
+        ("ulozene_email_zakaznika", ""),
+        ("ulozene_mesto_zakaznika", ""),
+        ("ulozene_ulica_zakaznika", ""),
+        ("ulozene_cislo_domu_zakaznika", ""),
+        ("ulozene_psc_zakaznika", ""),
+    ]:
+        if k not in st.session_state:
+            st.session_state[k] = default_v
     if "rotacia_90" not in st.session_state:
         st.session_state["rotacia_90"] = 0
     if "kosik_fotiek" not in st.session_state:
@@ -714,20 +754,44 @@ with tab_customer:
                 placeholder=T["phone_ph"],
                 key="ulozene_telefon_zakaznika",
             )
-            customer_address = st.text_input(
-                T["address_label"],
-                placeholder=T["address_ph"],
-                key="ulozene_adresa_zakaznika",
+            customer_city = st.text_input(
+                T["city_label"],
+                placeholder=T["city_ph"],
+                key="ulozene_mesto_zakaznika",
+            )
+
+        c_addr1, c_addr2, c_addr3 = st.columns([2, 1, 1])
+        with c_addr1:
+            customer_street = st.text_input(
+                T["street_label"],
+                placeholder=T["street_ph"],
+                key="ulozene_ulica_zakaznika",
+            )
+        with c_addr2:
+            customer_house_no = st.text_input(
+                T["house_no_label"],
+                placeholder=T["house_no_ph"],
+                key="ulozene_cislo_domu_zakaznika",
+            )
+        with c_addr3:
+            customer_psc = st.text_input(
+                T["psc_label"],
+                placeholder=T["psc_ph"],
+                key="ulozene_psc_zakaznika",
             )
 
         st.markdown("")
         if st.button(T["submit_btn"], type="primary", use_container_width=True):
             clean_name = customer_name.strip()
             clean_phone = customer_phone.strip()
-            clean_email = customer_email.strip()
-            clean_address = customer_address.strip()
+            clean_email = normalize_email(customer_email)
+            clean_city = customer_city.strip()
+            clean_street = customer_street.strip()
+            clean_house_no = customer_house_no.strip()
+            clean_psc = customer_psc.strip()
+            clean_address = format_full_address(clean_city, clean_street, clean_house_no, clean_psc)
 
-            if not clean_name or not clean_phone:
+            if not clean_name:
                 st.error(T["missing_required"])
             else:
                 now_str = datetime.now().strftime("%H:%M:%S")
@@ -739,10 +803,15 @@ with tab_customer:
                     order_folder.mkdir(parents=True, exist_ok=True)
 
                     (order_folder / "cropped.png").write_bytes(item["png_bytes"])
-                    meta_content = "\n".join([
+                    meta_content = "
+".join([
                         f"name={clean_name}",
                         f"phone={clean_phone}",
                         f"email={clean_email}",
+                        f"city={clean_city}",
+                        f"street={clean_street}",
+                        f"house_no={clean_house_no}",
+                        f"psc={clean_psc}",
                         f"address={clean_address}",
                         f"qty={int(item['qty'])}",
                         f"orient={item['orient']}",
