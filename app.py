@@ -382,7 +382,7 @@ with tab_customer:
             raw_img = raw_img.rotate(-st.session_state["rotacia_90"], expand=True)
 
         preview_img = raw_img.copy()
-        preview_img.thumbnail((600, 600))
+        preview_img.thumbnail((320, 320))
 
         aspect = (65, 90) if orient == "portrait" else (90, 65)
 
