@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import shutil
 import time
 import urllib.parse
@@ -344,18 +345,108 @@ ADMIN_PASSWORD = "Majami198521"
 BACKUP_DIR = ORDERS_DIR.parent / "zalohy_objednavok"
 
 
+def _sanitize_zip_folder_name(raw_name: str) -> str:
+    cleaned = re.sub(r'[\\/:*?"<>|]+', "_", raw_name.strip())
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    return cleaned or "Zakaznik"
+
+
+def _format_slovak_meta(meta_text: str) -> str:
+    meta: dict[str, str] = {}
+    for line in meta_text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            meta[k.strip()] = v.strip()
+
+    orient_raw = meta.get("orient", "")
+    orient_sk = "Na dĺžku (6,5 × 9 cm)" if orient_raw == "portrait" else ("Na šírku (9 × 6,5 cm)" if orient_raw == "landscape" else orient_raw)
+
+    delivery_raw = meta.get("delivery", "")
+    delivery_sk = "Väčší odber" if delivery_raw == "pickup" else ("Poštou" if delivery_raw == "post" else delivery_raw)
+
+    total_raw = meta.get("order_total_eur", "")
+    if total_raw == "individual":
+        total_sk = "Individuálna"
+    elif total_raw:
+        total_sk = total_raw.replace(".", ",") + " €"
+    else:
+        total_sk = ""
+
+    printed_sk = "Áno" if meta.get("printed", "false").lower() == "true" else "Nie"
+
+    city = meta.get("city", "")
+    street = meta.get("street", "")
+    house_no = meta.get("house_no", "")
+    psc = meta.get("psc", "")
+    full_addr = meta.get("address", "") or format_full_address(city, street, house_no, psc)
+
+    rows = [
+        ("Meno a priezvisko", meta.get("name", "")),
+        ("Telefónne číslo", meta.get("phone", "")),
+        ("E-mail", meta.get("email", "")),
+        ("Mesto", city),
+        ("Ulica", street),
+        ("Číslo domu", house_no),
+        ("PSČ", psc),
+        ("Celá adresa", full_addr),
+        ("Počet kusov", meta.get("qty", "")),
+        ("Orientácia", orient_sk),
+        ("Spôsob prevzatia", delivery_sk),
+        ("Celková suma objednávky", total_sk),
+        ("Čas objednávky", meta.get("time", "")),
+        ("Vytlačené", printed_sk),
+    ]
+    return "\n".join(f"{label}: {val}" for label, val in rows if val != "")
+
+
 def create_orders_backup_zip() -> tuple[Path, int]:
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     zip_path = BACKUP_DIR / f"zaloha_magnetky_{timestamp}.zip"
 
-    order_folders = [p for p in ORDERS_DIR.iterdir() if p.is_dir()]
+    order_folders = sorted([p for p in ORDERS_DIR.iterdir() if p.is_dir()])
+
+    # Zistíme, koľko rôznych objednávok má rovnaký zákazník, aby sa pri opakovaných objednávkach
+    # v zálohovacom ZIP-e nezlúčili do jedného priečinka bez rozlíšenia.
+    customer_batches: dict[str, set[str]] = {}
+    folder_info: list[tuple[Path, str, str]] = []
+    for folder in order_folders:
+        meta_file = folder / "meta.txt"
+        cust_name = "Zákazník"
+        if meta_file.exists():
+            for line in meta_file.read_text(encoding="utf-8").splitlines():
+                if line.startswith("name="):
+                    cust_name = line.split("=", 1)[1].strip() or "Zákazník"
+                    break
+        parts = folder.name.split("_")
+        batch_id = f"{parts[0]}_{parts[1]}" if len(parts) >= 2 else folder.name
+        customer_batches.setdefault(cust_name, set()).add(batch_id)
+        folder_info.append((folder, cust_name, batch_id))
+
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for folder in sorted(order_folders):
-            for file_path in folder.rglob("*"):
+        for folder, cust_name, batch_id in folder_info:
+            safe_cust = _sanitize_zip_folder_name(cust_name)
+            if len(customer_batches.get(cust_name, set())) > 1:
+                # Ak má ten istý zákazník viac objednávok z rôznych časov, pridáme dátum/čas objednávky
+                parts = batch_id.split("_")
+                if len(parts) == 2 and len(parts[0]) == 8 and len(parts[1]) == 6:
+                    pretty_dt = f"{parts[0][6:8]}.{parts[0][4:6]}.{parts[0][0:4]} {parts[1][0:2]}-{parts[1][2:4]}"
+                    top_folder = f"{safe_cust} ({pretty_dt})"
+                else:
+                    top_folder = f"{safe_cust} ({batch_id})"
+            else:
+                top_folder = safe_cust
+
+            for file_path in sorted(folder.rglob("*")):
                 if file_path.is_file():
-                    arcname = Path(folder.name) / file_path.relative_to(folder)
-                    zf.write(file_path, arcname=str(arcname))
+                    rel = file_path.relative_to(folder)
+                    if rel.name == "meta.txt":
+                        sk_meta_text = _format_slovak_meta(file_path.read_text(encoding="utf-8"))
+                        arcname = f"{top_folder}/{folder.name}/udaje_objednavky.txt"
+                        zf.writestr(arcname, sk_meta_text.encode("utf-8"))
+                    else:
+                        arcname = f"{top_folder}/{folder.name}/{rel.as_posix()}"
+                        zf.write(file_path, arcname=arcname)
 
     return zip_path, len(order_folders)
 
