@@ -406,6 +406,8 @@ def create_orders_backup_zip() -> tuple[Path, int]:
 
     order_folders = sorted([p for p in ORDERS_DIR.iterdir() if p.is_dir()])
 
+    # Zistíme, koľko rôznych objednávok má rovnaký zákazník, aby sa pri opakovaných objednávkach
+    # v zálohovacom ZIP-e nezlúčili do jedného priečinka bez rozlíšenia.
     customer_batches: dict[str, set[str]] = {}
     folder_info: list[tuple[Path, str, str]] = []
     for folder in order_folders:
@@ -425,6 +427,7 @@ def create_orders_backup_zip() -> tuple[Path, int]:
         for folder, cust_name, batch_id in folder_info:
             safe_cust = _sanitize_zip_folder_name(cust_name)
             if len(customer_batches.get(cust_name, set())) > 1:
+                # Ak má ten istý zákazník viac objednávok z rôznych časov, pridáme dátum/čas objednávky
                 parts = batch_id.split("_")
                 if len(parts) == 2 and len(parts[0]) == 8 and len(parts[1]) == 6:
                     pretty_dt = f"{parts[0][6:8]}.{parts[0][4:6]}.{parts[0][0:4]} {parts[1][0:2]}-{parts[1][2:4]}"
@@ -915,6 +918,7 @@ with tab_customer:
         if st.session_state["rotacia_90"] != 0:
             raw_img = raw_img.rotate(-st.session_state["rotacia_90"], expand=True)
 
+        # Zmenšený náhľad (max 320 px), aby sa celá veľká fotka aj s rámikom zmestila na displej mobilu
         preview_img = raw_img.copy()
         preview_img.thumbnail((320, 320))
 
@@ -925,6 +929,7 @@ with tab_customer:
             st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
             st.rerun()
 
+        # Výpočet predvoleného vycentrovaného rámika (default_coords)
         pw, ph = preview_img.size
         target_ratio = aspect[0] / aspect[1]
         if (pw / ph) > target_ratio:
@@ -934,6 +939,7 @@ with tab_customer:
             def_w = pw
             def_h = int(round(def_w / target_ratio))
 
+        # Ovládanie veľkosti (zoomu) a polohy rámika posuvníkmi (ľahké na mobile aj myši)
         col_zf, _ = st.columns([1, 1])
         with col_zf:
             zoom_frame = st.slider(
@@ -1007,9 +1013,11 @@ with tab_customer:
         eff_dpi_h = (cropped_raw.height / (final_h / DPI)) if final_h else DPI
         eff_dpi = int(round(min(eff_dpi_w, eff_dpi_h)))
 
+        # Výsledný náhľad magnetky
         st.markdown(T["step2_title"])
         preview_placeholder = st.empty()
 
+        # Úprava jasu a kontrastu zabalená v rozbaľovacom paneli pod náhľadom
         with st.expander(T["expander_title"], expanded=False):
             brightness = st.slider(
                 T["brightness"],
@@ -1061,6 +1069,27 @@ with tab_customer:
         celkom_ks = sum(item["qty"] for item in kosik)
         st.markdown(T["cart_header"].format(count=len(kosik), pcs=celkom_ks))
 
+        st.markdown(
+            """
+            <style>
+            .majami-cart-thumb {
+                width: 100%;
+                height: auto;
+                display: block;
+                margin: 0 auto 6px auto;
+                border-radius: 8px;
+            }
+            @media (max-width: 768px) {
+                .majami-cart-thumb {
+                    width: 66% !important;
+                    max-width: 66% !important;
+                }
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+
         remove_uid = None
         qty_changed = False
         cols_per_row = 5
@@ -1069,7 +1098,11 @@ with tab_customer:
             cols = st.columns(cols_per_row)
             for idx_in_row, item in enumerate(row_items):
                 with cols[idx_in_row]:
-                    st.image(item["png_bytes"], use_container_width=True)
+                    _cart_b64 = _hdr_b64_mod.b64encode(item["png_bytes"]).decode("ascii")
+                    st.markdown(
+                        f'<img src="data:image/png;base64,{_cart_b64}" alt="Magnetka" class="majami-cart-thumb" />',
+                        unsafe_allow_html=True,
+                    )
                     new_item_qty = st.number_input(
                         T["pcs_unit"],
                         min_value=1,
@@ -1497,6 +1530,7 @@ with tab_admin:
                             unsafe_allow_html=True,
                         )
 
+        # Zoskupenie nezotlačených položiek podľa zákazníka pre výber pred generovaním PNG
         unprinted_by_customer: dict[str, dict] = {}
         for o in unprinted:
             cust_key = str(o["name"])
