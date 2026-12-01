@@ -194,7 +194,7 @@ def render_price_table_html(lang: str) -> str:
     """
 
 st.set_page_config(
-    page_title="Majami Laser – Fotomagnetky",
+    page_title="Majami studio",
     page_icon="🧲",
     layout="wide",
 )
@@ -734,18 +734,45 @@ with col_head_title:
     _logo_png = BASE_DIR / "logo_majami_studio.png"
     _logo_jpg = BASE_DIR / "logo_majami_studio.jpg"
     _chosen_logo = _logo_png if _logo_png.exists() else _logo_jpg
+    _hdr_mag_path = BASE_DIR / "header_magnets_desktop.png"
+    _mag_img_html = ""
+    if _hdr_mag_path.exists():
+        _mag_b64 = base64.b64encode(_hdr_mag_path.read_bytes()).decode("ascii")
+        _mag_img_html = f'<img src="data:image/png;base64,{_mag_b64}" alt="Fotomagnetky" class="majami-header-magnets" />'
+
     if _chosen_logo.exists():
         _b64 = base64.b64encode(_chosen_logo.read_bytes()).decode("ascii")
         _mime = "image/png" if _chosen_logo.suffix.lower() == ".png" else "image/jpeg"
         st.markdown(
             f"""
             <style>
+            .majami-header-wrap {{
+                display: flex;
+                align-items: center;
+                gap: 18px;
+                flex-wrap: wrap;
+                margin-bottom: 6px;
+            }}
             .majami-logo-img {{
                 width: 320px;
                 max-width: 100%;
                 height: auto;
                 display: block;
                 margin-bottom: 4px;
+            }}
+            .majami-header-magnets {{
+                display: none;
+            }}
+            @media (min-width: 769px) {{
+                .majami-header-magnets {{
+                    display: block;
+                    width: 150px;
+                    height: 112px;
+                    object-fit: cover;
+                    border-radius: 12px;
+                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+                    flex-shrink: 0;
+                }}
             }}
             @media (prefers-color-scheme: dark) {{
                 .majami-logo-img {{
@@ -756,13 +783,52 @@ with col_head_title:
                 filter: brightness(0) invert(1);
             }}
             </style>
-            <img src="data:{_mime};base64,{_b64}" alt="Majami studio" class="majami-logo-img" />
+            <div class="majami-header-wrap">
+                <div>
+                    <img src="data:{_mime};base64,{_b64}" alt="Majami studio" class="majami-logo-img" />
+                    <div style='font-size:1.05rem;font-weight:500;margin-top:-2px;'>{T['app_subtitle']}</div>
+                </div>
+                {_mag_img_html}
+            </div>
             """,
             unsafe_allow_html=True,
         )
     else:
-        st.markdown("### Majami studio")
-    st.markdown(f"<div style='font-size:1.05rem;font-weight:500;margin-top:-2px;margin-bottom:6px;'>{T['app_subtitle']}</div>", unsafe_allow_html=True)
+        st.markdown(
+            f"""
+            <style>
+            .majami-header-wrap {{
+                display: flex;
+                align-items: center;
+                gap: 18px;
+                flex-wrap: wrap;
+                margin-bottom: 6px;
+            }}
+            .majami-header-magnets {{
+                display: none;
+            }}
+            @media (min-width: 769px) {{
+                .majami-header-magnets {{
+                    display: block;
+                    width: 150px;
+                    height: 112px;
+                    object-fit: cover;
+                    border-radius: 12px;
+                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+                    flex-shrink: 0;
+                }}
+            }}
+            </style>
+            <div class="majami-header-wrap">
+                <div>
+                    <h3 style='margin-bottom:2px;'>Majami studio</h3>
+                    <div style='font-size:1.05rem;font-weight:500;'>{T['app_subtitle']}</div>
+                </div>
+                {_mag_img_html}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
 # CSS: zarovná záložku "Tlač" na pravý okraj riadku so záložkami
 st.markdown(
@@ -1395,15 +1461,43 @@ with tab_admin:
         all_for_sheet = expanded_slots
 
         st.markdown(f"Náhľad všetkých nezotlačených fotiek ({len(all_for_sheet)} ks, po max. 5 na stranu A4):")
+        st.markdown(
+            """
+            <style>
+            .majami-unprinted-thumb {
+                width: 100%;
+                height: 150px;
+                object-fit: cover;
+                border-radius: 8px;
+                display: block;
+            }
+            .majami-unprinted-cap {
+                font-size: 0.82rem;
+                line-height: 1.25;
+                margin-top: 4px;
+                margin-bottom: 10px;
+                word-break: break-word;
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
         n_items = len(all_for_sheet)
         if n_items > 0:
+            import base64 as _b64_mod
             for row_start in range(0, n_items, 5):
                 row_items = all_for_sheet[row_start : row_start + 5]
                 cols = st.columns(len(row_items))
                 for i, s in enumerate(row_items):
                     pos_num = row_start + i + 1
                     with cols[i]:
-                        st.image(str(s["img_path"]), caption=f"Poz. {pos_num}: {s['label']}", use_container_width=True)
+                        _img_b64 = _b64_mod.b64encode(Path(s["img_path"]).read_bytes()).decode("ascii")
+                        _cap_txt = f"Poz. {pos_num}: {s['label']}"
+                        st.markdown(
+                            f'<img src="data:image/png;base64,{_img_b64}" alt="{_cap_txt}" class="majami-unprinted-thumb" />'
+                            f'<div class="majami-unprinted-cap">{_cap_txt}</div>',
+                            unsafe_allow_html=True,
+                        )
 
         # Zoskupenie nezotlačených položiek podľa zákazníka pre výber pred generovaním PNG
         unprinted_by_customer: dict[str, dict] = {}
