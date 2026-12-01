@@ -1614,11 +1614,20 @@ with tab_customer:
         packeta_point = ""
         if is_packeta:
             st.markdown(T["packeta_header"])
+            if "packeta_last_query" not in st.session_state:
+                st.session_state["packeta_last_query"] = ""
+            if "packeta_map_ready" not in st.session_state:
+                st.session_state["packeta_map_ready"] = False
+
+            default_city_q = (st.session_state.get("ulozene_mesto_zakaznika", "") or "").strip() or "Topoľčany"
+            if not st.session_state.get("packeta_search_query_initialized"):
+                st.session_state["packeta_search_query"] = default_city_q
+                st.session_state["packeta_search_query_initialized"] = True
+
             p_scol1, p_scol2 = st.columns([3, 1])
             with p_scol1:
                 pkt_query = st.text_input(
                     T["packeta_search_label"],
-                    value=st.session_state.get("ulozene_mesto_zakaznika", "") or "Topoľčany",
                     placeholder=T["packeta_search_ph"],
                     key="packeta_search_query",
                 )
@@ -1627,13 +1636,37 @@ with tab_customer:
                 st.write("")
                 load_pkt_clicked = st.button(T["packeta_search_btn"], key="load_pkt_map_btn", use_container_width=True)
 
-            if load_pkt_clicked or not st.session_state["packeta_map_points"]:
-                geo = _geocode_location_osm(pkt_query)
+            clean_pkt_q = (pkt_query or "").strip()
+            query_changed = bool(clean_pkt_q) and (clean_pkt_q.lower() != st.session_state.get("packeta_last_query", "").lower())
+
+            # Pri prvom otvorení mapy zobrazíme status "Načítavam mapu..." pred prvým načítaním bodov
+            if not st.session_state.get("packeta_map_ready") and not st.session_state.get("packeta_map_init_started"):
+                st.session_state["packeta_map_init_started"] = True
+                map_load_box = st.empty()
+                map_load_box.info("⏳ Načítavam mapu...")
+                geo = _geocode_location_osm(clean_pkt_q or "Topoľčany")
+                if geo:
+                    clat, clon, _ = geo
+                    st.session_state["packeta_map_center"] = (clat, clon)
+                st.session_state["packeta_map_ready"] = True
+                map_load_box.empty()
+                st.rerun()
+
+            if load_pkt_clicked or query_changed or (not st.session_state["packeta_map_points"] and not st.session_state.get("packeta_empty_checked")):
+                target_q = clean_pkt_q or "Topoľčany"
+                loading_box = st.empty()
+                loading_box.info("⏳ Načítavam odberné miesta...")
+                geo = _geocode_location_osm(target_q)
                 if geo:
                     clat, clon, _ = geo
                     st.session_state["packeta_map_center"] = (clat, clon)
                     pts = _fetch_packeta_points_osm(clat, clon, radius_m=12000)
                     st.session_state["packeta_map_points"] = pts
+                else:
+                    st.session_state["packeta_map_points"] = []
+                st.session_state["packeta_last_query"] = target_q
+                st.session_state["packeta_empty_checked"] = True
+                loading_box.empty()
 
             c_lat, c_lon = st.session_state["packeta_map_center"]
             pkt_pts = st.session_state["packeta_map_points"]
