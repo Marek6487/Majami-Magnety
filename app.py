@@ -69,9 +69,17 @@ import struct as _struct_pay
 import zlib as _zlib_pay
 
 
+import unicodedata as _ud_pay
+
+
+def _strip_accents_pay(text: str) -> str:
+    nfkd = _ud_pay.normalize("NFKD", str(text))
+    return "".join(ch for ch in nfkd if not _ud_pay.combining(ch))
+
+
 def get_payment_config() -> tuple[str, str, str]:
     iban = "SK1175000000004034457410"
-    beneficiary = "Majami studio"
+    beneficiary = "Majami Laser s.r.o."
     bic = ""
     try:
         if "PAYMENT_IBAN" in st.secrets and str(st.secrets["PAYMENT_IBAN"]).strip():
@@ -102,29 +110,31 @@ def build_pay_by_square_payload(
     clean_iban = iban.replace(" ", "").upper()
     amt_str = f"{float(amount_eur):.2f}"
     clean_vs = re.sub(r"\D", "", str(vs))[:10]
-    clean_note = str(note).strip()[:140]
-    clean_ben = str(beneficiary).strip()[:70]
+    clean_note = _strip_accents_pay(str(note)).strip()[:140]
+    clean_ben = _strip_accents_pay(str(beneficiary)).strip()[:70]
     clean_bic = bic.replace(" ", "").upper()[:11]
 
+    # PAY by square 1.1 špecifikácia (19 polí / 18 tabulátorov)
     fields = [
-        "",
-        "1",
-        "1",
-        amt_str,
-        "EUR",
-        "",
-        clean_vs,
-        "",
-        "",
-        "",
-        clean_note,
-        "1",
-        clean_iban,
-        clean_bic,
-        "0",
-        "0",
-        clean_ben,
-        "",
+        "",          # 0: InvoiceId
+        "1",         # 1: PaymentsCount
+        "1",         # 2: PaymentOptions (1 = paymentorder)
+        amt_str,     # 3: Amount
+        "EUR",       # 4: CurrencyCode
+        "",          # 5: PaymentDueDate
+        clean_vs,    # 6: VariableSymbol
+        "",          # 7: ConstantSymbol
+        "",          # 8: SpecificSymbol
+        "",          # 9: OriginatorsReferenceInformation
+        clean_note,  # 10: PaymentNote
+        "1",         # 11: BankAccountsCount
+        clean_iban,  # 12: IBAN
+        clean_bic,   # 13: BIC
+        "0",         # 14: StandingOrderExt
+        "0",         # 15: DirectDebitExt
+        clean_ben,   # 16: BeneficiaryName
+        "",          # 17: BeneficiaryAddressLine1
+        "",          # 18: BeneficiaryAddressLine2
     ]
     payload = "\t".join(fields).encode("utf-8")
     crc = _zlib_pay.crc32(payload) & 0xFFFFFFFF
@@ -134,7 +144,8 @@ def build_pay_by_square_payload(
         format=_lzma_pay.FORMAT_ALONE,
         filters=[{"id": _lzma_pay.FILTER_LZMA1, "dict_size": 131072, "lc": 3, "lp": 0, "pb": 2}],
     )
-    raw_frame = b"\x00\x00" + _struct_pay.pack(">H", len(data_with_crc)) + comp[13:]
+    # Hlavička PAY by square: 2 bajty (0x00, 0x00) + 2 bajty dĺžka nekomprimovaných dát v LITTLE-ENDIAN (<H) + LZMA dáta
+    raw_frame = b"\x00\x00" + _struct_pay.pack("<H", len(data_with_crc)) + comp[13:]
     b32hex_trans = bytes.maketrans(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", b"0123456789ABCDEFGHIJKLMNOPQRSTUV")
     return _b64_pay.b32encode(raw_frame).translate(b32hex_trans).decode("ascii").rstrip("=")
 
@@ -342,7 +353,7 @@ TEXTS = {
         "phone_ph": "napr. 0900 123 456",
         "email_label": "E-mail",
         "email_ph": "napr. jan.novak@email.sk",
-        "invoice_info": "📄 Faktúra vám príde na e-mail a po jej úhrade objednávku odosielame.",
+        "invoice_info": "📄 Faktúra vám príde na e-mail. Objednávku môžete uhradiť ihneď po odoslaní cez QR kód alebo bankovým prevodom.",
         "city_label": "Mesto",
         "city_ph": "napr. Preseľany",
         "street_label": "Ulica",
@@ -406,7 +417,7 @@ TEXTS = {
         "phone_ph": "e.g. +421 900 123 456",
         "email_label": "E-mail",
         "email_ph": "e.g. john@email.com",
-        "invoice_info": "📄 Your invoice will be sent by e-mail and we ship your order after payment.",
+        "invoice_info": "📄 Your invoice will be sent by e-mail. You can pay immediately after submitting via QR code or bank transfer.",
         "city_label": "City",
         "city_ph": "e.g. Preseľany",
         "street_label": "Street",
