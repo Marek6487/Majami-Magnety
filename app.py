@@ -1345,9 +1345,23 @@ with tab_customer:
             def_w = pw
             def_h = int(round(def_w / target_ratio))
 
-        # Ovládanie veľkosti (zoomu) a polohy rámika posuvníkmi (ľahké na mobile aj myši)
+        # Ovládanie veľkosti (zoomu) a polohy rámika posuvníkmi len na mobile (na desktope sa skryjú)
+        st.markdown(
+            """
+            <style>
+            @media (min-width: 769px) {
+                div[data-testid="stHorizontalBlock"]:has(.majami-mobile-zoom-marker),
+                div[data-testid="stHorizontalBlock"]:has(.majami-mobile-pan-marker) {
+                    display: none !important;
+                }
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
         col_zf, _ = st.columns([1, 1])
         with col_zf:
+            st.markdown('<div class="majami-mobile-zoom-marker"></div>', unsafe_allow_html=True)
             zoom_frame = st.slider(
                 T["zoom_frame"],
                 min_value=1.0,
@@ -1361,6 +1375,7 @@ with tab_customer:
 
         col_fx, col_fy = st.columns(2)
         with col_fx:
+            st.markdown('<div class="majami-mobile-pan-marker"></div>', unsafe_allow_html=True)
             pos_x_pct = st.slider(
                 T["pan_x"],
                 min_value=-100,
