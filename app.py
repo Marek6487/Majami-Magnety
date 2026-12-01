@@ -63,6 +63,97 @@ def send_telegram_order_notification(summary_text: str) -> tuple[bool, str]:
         return False, str(e)
 
 
+import base64 as _b64_pay
+import lzma as _lzma_pay
+import struct as _struct_pay
+import zlib as _zlib_pay
+
+
+def get_payment_config() -> tuple[str, str, str]:
+    iban = "SK1175000000004034457410"
+    beneficiary = "Majami studio"
+    bic = ""
+    try:
+        if "PAYMENT_IBAN" in st.secrets and str(st.secrets["PAYMENT_IBAN"]).strip():
+            iban = str(st.secrets["PAYMENT_IBAN"]).strip()
+        if "PAYMENT_BENEFICIARY" in st.secrets and str(st.secrets["PAYMENT_BENEFICIARY"]).strip():
+            beneficiary = str(st.secrets["PAYMENT_BENEFICIARY"]).strip()
+        if "PAYMENT_BIC" in st.secrets and str(st.secrets["PAYMENT_BIC"]).strip():
+            bic = str(st.secrets["PAYMENT_BIC"]).strip()
+    except Exception:
+        pass
+    if os.environ.get("PAYMENT_IBAN", "").strip():
+        iban = os.environ.get("PAYMENT_IBAN", "").strip()
+    if os.environ.get("PAYMENT_BENEFICIARY", "").strip():
+        beneficiary = os.environ.get("PAYMENT_BENEFICIARY", "").strip()
+    if os.environ.get("PAYMENT_BIC", "").strip():
+        bic = os.environ.get("PAYMENT_BIC", "").strip()
+    return iban.replace(" ", "").upper(), beneficiary, bic.replace(" ", "").upper()
+
+
+def build_pay_by_square_payload(
+    iban: str,
+    amount_eur: float,
+    vs: str = "",
+    note: str = "",
+    beneficiary: str = "",
+    bic: str = "",
+) -> str:
+    clean_iban = iban.replace(" ", "").upper()
+    amt_str = f"{float(amount_eur):.2f}"
+    clean_vs = re.sub(r"\D", "", str(vs))[:10]
+    clean_note = str(note).strip()[:140]
+    clean_ben = str(beneficiary).strip()[:70]
+    clean_bic = bic.replace(" ", "").upper()[:11]
+
+    fields = [
+        "",
+        "1",
+        "1",
+        amt_str,
+        "EUR",
+        "",
+        clean_vs,
+        "",
+        "",
+        "",
+        clean_note,
+        "1",
+        clean_iban,
+        clean_bic,
+        "0",
+        "0",
+        clean_ben,
+        "",
+    ]
+    payload = "\t".join(fields).encode("utf-8")
+    crc = _zlib_pay.crc32(payload) & 0xFFFFFFFF
+    data_with_crc = _struct_pay.pack("<I", crc) + payload
+    comp = _lzma_pay.compress(
+        data_with_crc,
+        format=_lzma_pay.FORMAT_ALONE,
+        filters=[{"id": _lzma_pay.FILTER_LZMA1, "dict_size": 131072, "lc": 3, "lp": 0, "pb": 2}],
+    )
+    raw_frame = b"\x00\x00" + _struct_pay.pack(">H", len(data_with_crc)) + comp[13:]
+    b32hex_trans = bytes.maketrans(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", b"0123456789ABCDEFGHIJKLMNOPQRSTUV")
+    return _b64_pay.b32encode(raw_frame).translate(b32hex_trans).decode("ascii").rstrip("=")
+
+
+def make_pay_qr_bytes(payload_str: str) -> bytes:
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=8,
+        border=4,
+    )
+    qr.add_data(payload_str)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def make_qr_png_bytes(url: str) -> bytes:
     qr = qrcode.QRCode(
         version=None,
@@ -1398,6 +1489,13 @@ with tab_customer:
                 if not tg_ok:
                     st.session_state["tg_last_warning"] = tg_err
 
+                _vs_code = datetime.now().strftime("%y%m%d%H%M")[:10]
+                st.session_state["posledna_platba"] = {
+                    "amount": float(effective_total_eur),
+                    "vs": _vs_code,
+                    "note": clean_name,
+                    "created_at": time.time(),
+                }
                 st.session_state["kosik_fotiek"] = []
                 st.session_state["pocitadlo_nahratia"] += 1
                 st.session_state["rotacia_90"] = 0
@@ -1433,6 +1531,53 @@ with tab_customer:
         else:
             st.session_state.pop("odoslane_od", None)
             st.session_state.pop("odoslane_do", None)
+
+    if st.session_state.get("posledna_platba"):
+        _p_info = st.session_state["posledna_platba"]
+        _cfg_iban, _cfg_ben, _cfg_bic = get_payment_config()
+        st.divider()
+        st.markdown("#### 💳 Platba cez QR kód / bankový prevod")
+        _iban_to_use = _cfg_iban
+        if not _iban_to_use:
+            _iban_to_use = st.text_input(
+                "IBAN príjemcu (pre zobrazenie QR platby)",
+                value="",
+                placeholder="napr. SK31 1200 0000 1987 4263 7541",
+                key="runtime_payment_iban",
+            ).replace(" ", "").upper()
+
+        _amt_val = float(_p_info.get("amount", 0.0))
+        _vs_val = str(_p_info.get("vs", ""))
+        _note_val = str(_p_info.get("note", ""))
+
+        if _iban_to_use and _amt_val > 0:
+            _pay_str = build_pay_by_square_payload(
+                iban=_iban_to_use,
+                amount_eur=_amt_val,
+                vs=_vs_val,
+                note=_note_val,
+                beneficiary=_cfg_ben,
+                bic=_cfg_bic,
+            )
+            _pay_qr_img = make_pay_qr_bytes(_pay_str)
+            _pq_c1, _pq_c2 = st.columns([1, 2])
+            with _pq_c1:
+                st.image(_pay_qr_img, caption="Naskenujte v bankovej aplikácii", width=210)
+            with _pq_c2:
+                st.markdown(f"**Príjemca:** {_cfg_ben}")
+                st.markdown(f"**IBAN:** `{_iban_to_use}`")
+                if _cfg_bic:
+                    st.markdown(f"**BIC / SWIFT:** `{_cfg_bic}`")
+                st.markdown(f"**Suma:** **{format_eur(_amt_val)}**")
+                st.markdown(f"**Variabilný symbol (VS):** `{_vs_val}`")
+                if _note_val:
+                    st.markdown(f"**Poznámka / správa:** {_note_val}")
+        else:
+            st.info(
+                f"Suma na úhradu: **{format_eur(_amt_val)}** | Variabilný symbol: `{_vs_val}`. "
+                "Doplň IBAN (v Streamlit Secrets `PAYMENT_IBAN` alebo do poľa vyššie), aby sa vygeneroval QR kód."
+            )
+
     else:
         if st.session_state.get("ukaz_odoslane"):
             st.markdown(
