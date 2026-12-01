@@ -482,7 +482,9 @@ def _format_slovak_meta(meta_text: str) -> str:
     psc = meta.get("psc", "")
     full_addr = meta.get("address", "") or format_full_address(city, street, house_no, psc)
 
+    vs_val = meta.get("vs", "")
     rows = [
+        ("Variabilný symbol (VS)", vs_val),
         ("Meno a priezvisko", meta.get("name", "")),
         ("Telefónne číslo", meta.get("phone", "")),
         ("E-mail", meta.get("email", "")),
@@ -501,6 +503,13 @@ def _format_slovak_meta(meta_text: str) -> str:
     return "\n".join(f"{label}: {val}" for label, val in rows if val != "")
 
 
+def _derive_vs_from_folder(folder_name: str) -> str:
+    parts = folder_name.split("_")
+    if len(parts) >= 2 and len(parts[0]) == 8 and len(parts[1]) >= 4:
+        return f"{parts[0][2:]}{parts[1][:4]}"[:10]
+    return ""
+
+
 def create_orders_backup_zip() -> tuple[Path, int]:
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -508,46 +517,53 @@ def create_orders_backup_zip() -> tuple[Path, int]:
 
     order_folders = sorted([p for p in ORDERS_DIR.iterdir() if p.is_dir()])
 
-    # Zistíme, koľko rôznych objednávok má rovnaký zákazník, aby sa pri opakovaných objednávkach
-    # v zálohovacom ZIP-e nezlúčili do jedného priečinka bez rozlíšenia.
     customer_batches: dict[str, set[str]] = {}
-    folder_info: list[tuple[Path, str, str]] = []
+    folder_info: list[tuple[Path, str, str, str]] = []
     for folder in order_folders:
         meta_file = folder / "meta.txt"
         cust_name = "Zákazník"
+        vs_code = ""
         if meta_file.exists():
             for line in meta_file.read_text(encoding="utf-8").splitlines():
                 if line.startswith("name="):
                     cust_name = line.split("=", 1)[1].strip() or "Zákazník"
-                    break
+                elif line.startswith("vs="):
+                    vs_code = line.split("=", 1)[1].strip()
+        if not vs_code:
+            vs_code = _derive_vs_from_folder(folder.name)
         parts = folder.name.split("_")
         batch_id = f"{parts[0]}_{parts[1]}" if len(parts) >= 2 else folder.name
         customer_batches.setdefault(cust_name, set()).add(batch_id)
-        folder_info.append((folder, cust_name, batch_id))
+        folder_info.append((folder, cust_name, batch_id, vs_code))
 
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for folder, cust_name, batch_id in folder_info:
+        for folder, cust_name, batch_id, vs_code in folder_info:
             safe_cust = _sanitize_zip_folder_name(cust_name)
+            vs_suffix = f" - VS {vs_code}" if vs_code else ""
             if len(customer_batches.get(cust_name, set())) > 1:
-                # Ak má ten istý zákazník viac objednávok z rôznych časov, pridáme dátum/čas objednávky
                 parts = batch_id.split("_")
                 if len(parts) == 2 and len(parts[0]) == 8 and len(parts[1]) == 6:
                     pretty_dt = f"{parts[0][6:8]}.{parts[0][4:6]}.{parts[0][0:4]} {parts[1][0:2]}-{parts[1][2:4]}"
-                    top_folder = f"{safe_cust} ({pretty_dt})"
+                    top_folder = f"{safe_cust}{vs_suffix} ({pretty_dt})"
                 else:
-                    top_folder = f"{safe_cust} ({batch_id})"
+                    top_folder = f"{safe_cust}{vs_suffix} ({batch_id})"
             else:
-                top_folder = safe_cust
+                top_folder = f"{safe_cust}{vs_suffix}"
+
+            inner_folder = f"VS_{vs_code}_{folder.name}" if vs_code else folder.name
 
             for file_path in sorted(folder.rglob("*")):
                 if file_path.is_file():
                     rel = file_path.relative_to(folder)
                     if rel.name == "meta.txt":
-                        sk_meta_text = _format_slovak_meta(file_path.read_text(encoding="utf-8"))
-                        arcname = f"{top_folder}/{folder.name}/udaje_objednavky.txt"
+                        raw_meta = file_path.read_text(encoding="utf-8")
+                        if vs_code and "vs=" not in raw_meta:
+                            raw_meta = f"vs={vs_code}\n" + raw_meta
+                        sk_meta_text = _format_slovak_meta(raw_meta)
+                        arcname = f"{top_folder}/{inner_folder}/udaje_objednavky.txt"
                         zf.writestr(arcname, sk_meta_text.encode("utf-8"))
                     else:
-                        arcname = f"{top_folder}/{folder.name}/{rel.as_posix()}"
+                        arcname = f"{top_folder}/{inner_folder}/{rel.as_posix()}"
                         zf.write(file_path, arcname=arcname)
 
     return zip_path, len(order_folders)
@@ -676,6 +692,7 @@ def load_orders():
                 orders.append({
                     "id": folder.name,
                     "name": meta.get("name", "Zákazník"),
+                    "vs": meta.get("vs", "") or _derive_vs_from_folder(folder.name),
                     "phone": meta.get("phone", ""),
                     "email": meta.get("email", ""),
                     "city": city,
@@ -989,8 +1006,46 @@ with tab_customer:
         st.session_state["posledny_upload_key"] = upload_key
         st.session_state["rotacia_90"] = 0
 
-    col1, col2 = st.columns(2)
+    st.markdown(
+        """
+        <style>
+        div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: flex-start !important;
+            justify-content: flex-start !important;
+            gap: 0px !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) > div:first-child {
+            flex: 0 0 auto !important;
+            width: auto !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) > div:first-child div[data-testid="stNumberInput"] {
+            width: 195px !important;
+            max-width: 195px !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) > div:nth-child(2) {
+            flex: 0 0 auto !important;
+            width: auto !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            margin-left: 4cm !important;
+        }
+        @media (max-width: 768px) {
+            div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) > div:nth-child(2) {
+                margin-left: 0px !important;
+                margin-top: 8px !important;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    col1, col2 = st.columns([1, 3])
     with col1:
+        st.markdown('<div class="majami-qty-orient-marker"></div>', unsafe_allow_html=True)
         qty = st.number_input(
             T["qty_label"],
             min_value=1,
@@ -1450,8 +1505,10 @@ with tab_customer:
             if not clean_name:
                 st.error(T["missing_required"])
             else:
-                now_str = datetime.now().strftime("%H:%M:%S")
-                stamp_prefix = datetime.now().strftime("%Y%m%d_%H%M%S")
+                now_dt = datetime.now()
+                now_str = now_dt.strftime("%H:%M:%S")
+                stamp_prefix = now_dt.strftime("%Y%m%d_%H%M%S")
+                _vs_code = now_dt.strftime("%y%m%d%H%M")[:10]
 
                 for i, item in enumerate(kosik, start=1):
                     order_id = f"{stamp_prefix}_{i:02d}_{uuid.uuid4().hex[:5]}"
@@ -1461,6 +1518,7 @@ with tab_customer:
                     (order_folder / "cropped.png").write_bytes(item["png_bytes"])
                     meta_content = "\n".join([
                         f"name={clean_name}",
+                        f"vs={_vs_code}",
                         f"phone={clean_phone}",
                         f"email={clean_email}",
                         f"city={clean_city}",
@@ -1482,6 +1540,7 @@ with tab_customer:
                 doprava_str = "Osobný odber (0,00 €)" if is_pickup else ("Zadarmo (nad 50,00 €)" if calc_summary["free_shipping"] else format_eur(calc_summary["shipping_eur"]))
                 tg_lines = [
                     "🧲 Nová objednávka – Majami studio",
+                    f"VS: {_vs_code}",
                     f"Čas: {now_str}",
                     f"Zákazník: {clean_name}",
                     f"Počet fotiek: {len(kosik)} | Spolu: {celkom_ks} ks",
@@ -1499,8 +1558,6 @@ with tab_customer:
                 tg_ok, tg_err = send_telegram_order_notification("\n".join(tg_lines))
                 if not tg_ok:
                     st.session_state["tg_last_warning"] = tg_err
-
-                _vs_code = datetime.now().strftime("%y%m%d%H%M")[:10]
                 st.session_state["posledna_platba"] = {
                     "amount": float(effective_total_eur),
                     "vs": _vs_code,
@@ -1652,6 +1709,7 @@ with tab_admin:
             grouped_orders_map[grp_key] = {
                 "grp_key": grp_key,
                 "name": o["name"],
+                "vs": o.get("vs", ""),
                 "phone": o.get("phone", ""),
                 "email": o.get("email", ""),
                 "address": o.get("address", ""),
@@ -1820,9 +1878,12 @@ with tab_admin:
                     label_visibility="collapsed",
                 )
             with exp_col:
-                expander_label = f"{status_icon} {grp['name']} ({len(grp_items)} fotiek, {total_grp_pcs} ks)"
+                vs_tag = f" | VS: {grp['vs']}" if grp.get("vs") else ""
+                expander_label = f"{status_icon} {grp['name']}{vs_tag} ({len(grp_items)} fotiek, {total_grp_pcs} ks)"
                 with st.expander(expander_label, expanded=False):
                     details = []
+                    if grp.get("vs"):
+                        details.append(f"🔢 VS: {grp['vs']}")
                     if grp.get("phone"):
                         details.append(f"📞 {grp['phone']}")
                     if grp.get("email"):
