@@ -715,112 +715,15 @@ def pil_to_png_bytes(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
-# --- PREPÍNAČ JAZYKA HORE ---
+# --- PREPÍNAČ JAZYKA A HORNÁ LIŠTA ---
 import base64 as _hdr_b64_mod
 
 if "lang" not in st.session_state:
     st.session_state["lang"] = "sk"
-_cur_lang = st.session_state["lang"]
-_cur_T = TEXTS[_cur_lang]
 
-_logo_png = BASE_DIR / "logo_majami_studio.png"
-_logo_jpg = BASE_DIR / "logo_majami_studio.jpg"
-_chosen_logo = _logo_png if _logo_png.exists() else _logo_jpg
-if _chosen_logo.exists():
-    _lb64 = _hdr_b64_mod.b64encode(_chosen_logo.read_bytes()).decode("ascii")
-    _lmime = "image/png" if _chosen_logo.suffix.lower() == ".png" else "image/jpeg"
-    _logo_block_html = (
-        f'<img src="data:{_lmime};base64,{_lb64}" alt="Majami studio" class="majami-logo-img" />'
-        f'<div class="majami-app-subtitle">{_cur_T["app_subtitle"]}</div>'
-    )
-else:
-    _logo_block_html = (
-        f'<h3 style="margin-bottom:2px;">Majami studio</h3>'
-        f'<div class="majami-app-subtitle">{_cur_T["app_subtitle"]}</div>'
-    )
-
-_photo_tags = []
-for _idx_p, _p_name in enumerate(["header_foto_1.png", "header_foto_2.png", "header_foto_3.png"], start=1):
-    _p_file = BASE_DIR / _p_name
-    if _p_file.exists():
-        _pb64 = _hdr_b64_mod.b64encode(_p_file.read_bytes()).decode("ascii")
-        _photo_tags.append(
-            f'<img src="data:image/png;base64,{_pb64}" alt="Magnetky {_idx_p}" class="majami-desktop-mag-photo" />'
-        )
-_photos_row_html = "".join(_photo_tags)
-
-st.markdown(
-    f"""
-    <style>
-    .majami-top-bar {{
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        margin-bottom: 6px;
-    }}
-    .majami-brand-box {{
-        flex: 0 0 auto;
-    }}
-    .majami-logo-img {{
-        width: 260px;
-        max-width: 100%;
-        height: auto;
-        display: block;
-        margin-bottom: 2px;
-    }}
-    .majami-app-subtitle {{
-        font-size: 1.02rem;
-        font-weight: 500;
-        margin-top: -2px;
-    }}
-    .majami-desktop-gallery {{
-        display: none;
-    }}
-    @media (min-width: 769px) {{
-        .majami-desktop-gallery {{
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            flex: 1 1 auto;
-            margin-left: 24px;
-            margin-right: 12px;
-        }}
-        .majami-desktop-mag-photo {{
-            width: 132px;
-            height: 88px;
-            object-fit: cover;
-            border-radius: 10px;
-            box-shadow: 0 2px 7px rgba(0, 0, 0, 0.14);
-            display: block;
-            flex-shrink: 0;
-        }}
-    }}
-    @media (prefers-color-scheme: dark) {{
-        .majami-logo-img {{
-            filter: brightness(0) invert(1);
-        }}
-    }}
-    [data-theme="dark"] .majami-logo-img {{
-        filter: brightness(0) invert(1);
-    }}
-    </style>
-    <div class="majami-top-bar">
-        <div class="majami-brand-box">
-            {_logo_block_html}
-        </div>
-        <div class="majami-desktop-gallery">
-            {_photos_row_html}
-        </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-# Kolónka SK / EN vpravo hore, zarovnaná s hornou lištou
-_lang_spacer, _lang_col = st.columns([8, 2])
-with _lang_col:
+# Jeden horný riadok: vľavo logo + fotky nalepené jedna na druhú (od 2 cm od loga po 2 cm od SK), vpravo hore SK / EN
+col_head_main, col_head_lang = st.columns([8.2, 1.8])
+with col_head_lang:
     selected_lang = st.radio(
         "Jazyk / Language",
         options=["sk", "en"],
@@ -831,6 +734,107 @@ with _lang_col:
     )
 
 T = TEXTS[selected_lang]
+
+with col_head_main:
+    _logo_png = BASE_DIR / "logo_majami_studio.png"
+    _logo_jpg = BASE_DIR / "logo_majami_studio.jpg"
+    _chosen_logo = _logo_png if _logo_png.exists() else _logo_jpg
+    if _chosen_logo.exists():
+        _lb64 = _hdr_b64_mod.b64encode(_chosen_logo.read_bytes()).decode("ascii")
+        _lmime = "image/png" if _chosen_logo.suffix.lower() == ".png" else "image/jpeg"
+        _logo_block_html = (
+            f'<img src="data:{_lmime};base64,{_lb64}" alt="Majami studio" class="majami-logo-img" />'
+            f'<div class="majami-app-subtitle">{T["app_subtitle"]}</div>'
+        )
+    else:
+        _logo_block_html = (
+            f'<h3 style="margin-bottom:2px;">Majami studio</h3>'
+            f'<div class="majami-app-subtitle">{T["app_subtitle"]}</div>'
+        )
+
+    _photo_tags = []
+    for _idx_p, _p_name in enumerate(["header_foto_1.png", "header_foto_2.png", "header_foto_3.png"], start=1):
+        _p_file = BASE_DIR / _p_name
+        if _p_file.exists():
+            _pb64 = _hdr_b64_mod.b64encode(_p_file.read_bytes()).decode("ascii")
+            _photo_tags.append(
+                f'<img src="data:image/png;base64,{_pb64}" alt="Magnetky {_idx_p}" class="majami-merged-strip-img" />'
+            )
+    _photos_row_html = "".join(_photo_tags)
+
+    st.markdown(
+        f"""
+        <style>
+        .majami-top-bar {{
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            width: 100%;
+            margin-bottom: 4px;
+        }}
+        .majami-brand-box {{
+            flex: 0 0 auto;
+        }}
+        .majami-logo-img {{
+            width: 260px;
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin-bottom: 2px;
+        }}
+        .majami-app-subtitle {{
+            font-size: 1.02rem;
+            font-weight: 500;
+            margin-top: -2px;
+        }}
+        .majami-merged-strip {{
+            display: none;
+        }}
+        @media (min-width: 769px) {{
+            .majami-merged-strip {{
+                display: inline-flex;
+                align-items: stretch;
+                gap: 0px;
+                margin-left: 2cm;
+                margin-right: 2cm;
+                height: 126px;
+                border-radius: 12px;
+                overflow: hidden;
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+                background: #f3f4f6;
+            }}
+            .majami-merged-strip-img {{
+                height: 100%;
+                width: auto;
+                max-width: none;
+                object-fit: contain;
+                display: block;
+                margin: 0;
+                padding: 0;
+                border: none;
+                border-radius: 0;
+            }}
+        }}
+        @media (prefers-color-scheme: dark) {{
+            .majami-logo-img {{
+                filter: brightness(0) invert(1);
+            }}
+        }}
+        [data-theme="dark"] .majami-logo-img {{
+            filter: brightness(0) invert(1);
+        }}
+        </style>
+        <div class="majami-top-bar">
+            <div class="majami-brand-box">
+                {_logo_block_html}
+            </div>
+            <div class="majami-merged-strip">
+                {_photos_row_html}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 # CSS: zarovná záložku "Tlač" na pravý okraj riadku so záložkami
 st.markdown(
