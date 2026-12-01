@@ -215,9 +215,12 @@ def _geocode_location_osm(query_text: str) -> tuple[float, float, str] | None:
     return None
 
 
-def _fetch_packeta_points_osm(lat: float, lon: float, radius_m: int = 8000) -> list[dict]:
+def _fetch_packeta_points_osm(lat: float, lon: float, radius_m: int = 12000) -> list[dict]:
+    import json as _json_mod
+    import math as _math_mod
+
     overpass_query = f"""
-    [out:json][timeout:10];
+    [out:json][timeout:12];
     (
       node["parcel_locker"="yes"](around:{radius_m},{lat},{lon});
       node["amenity"="parcel_locker"](around:{radius_m},{lat},{lon});
@@ -225,66 +228,115 @@ def _fetch_packeta_points_osm(lat: float, lon: float, radius_m: int = 8000) -> l
       node["operator"~"Packeta|Zásielkovňa|Z-BOX",i](around:{radius_m},{lat},{lon});
       way["parcel_locker"="yes"](around:{radius_m},{lat},{lon});
       way["amenity"="parcel_locker"](around:{radius_m},{lat},{lon});
+      way["brand"~"Packeta|Zásielkovňa|Z-BOX",i](around:{radius_m},{lat},{lon});
+      way["operator"~"Packeta|Zásielkovňa|Z-BOX",i](around:{radius_m},{lat},{lon});
     );
-    out center 60;
+    out center 100;
     """
-    url = "https://overpass-api.de/api/interpreter"
-    req = urllib.request.Request(
-        url,
-        data=urllib.parse.urlencode({"data": overpass_query}).encode("utf-8"),
-        headers={
-            "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": "MajamiStudioOrderApp/1.0 (contact@majamistudio.sk)",
-        },
-        method="POST",
-    )
+    overpass_endpoints = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.openstreetmap.ru/api/interpreter",
+    ]
     points: list[dict] = []
     seen_coords: set[tuple[float, float]] = set()
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            import json as _json_mod
-            payload = _json_mod.loads(resp.read().decode("utf-8"))
-            for el in payload.get("elements", []):
-                elat = el.get("lat")
-                elon = el.get("lon")
-                if elat is None or elon is None:
-                    center = el.get("center") or {}
-                    elat = center.get("lat")
-                    elon = center.get("lon")
-                if elat is None or elon is None:
-                    continue
-                coord_key = (round(float(elat), 5), round(float(elon), 5))
-                if coord_key in seen_coords:
-                    continue
-                seen_coords.add(coord_key)
 
-                tags = el.get("tags") or {}
-                raw_name = (
-                    tags.get("name")
-                    or tags.get("brand")
-                    or tags.get("operator")
-                    or "Packeta / Z-BOX"
-                )
-                if "z-box" not in str(raw_name).lower() and "packeta" not in str(raw_name).lower() and "zásielkovňa" not in str(raw_name).lower():
-                    display_name = f"Z-BOX / Výdajné miesto – {raw_name}"
-                else:
-                    display_name = str(raw_name)
+    for ep in overpass_endpoints:
+        try:
+            req = urllib.request.Request(
+                ep,
+                data=urllib.parse.urlencode({"data": overpass_query}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "User-Agent": "MajamiStudioOrderApp/1.0 (contact@majamistudio.sk)",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                payload = _json_mod.loads(resp.read().decode("utf-8"))
+                for el in payload.get("elements", []):
+                    elat = el.get("lat")
+                    elon = el.get("lon")
+                    if elat is None or elon is None:
+                        center = el.get("center") or {}
+                        elat = center.get("lat")
+                        elon = center.get("lon")
+                    if elat is None or elon is None:
+                        continue
+                    coord_key = (round(float(elat), 5), round(float(elon), 5))
+                    if coord_key in seen_coords:
+                        continue
+                    seen_coords.add(coord_key)
 
-                street = tags.get("addr:street", "")
-                housenr = tags.get("addr:housenumber", "")
-                city = tags.get("addr:city", "")
-                postcode = tags.get("addr:postcode", "")
-                addr_parts = [p for p in [f"{street} {housenr}".strip(), f"{postcode} {city}".strip()] if p]
-                addr_str = ", ".join(addr_parts)
-                full_label = f"{display_name} ({addr_str})" if addr_str else display_name
+                    tags = el.get("tags") or {}
+                    raw_name = (
+                        tags.get("name")
+                        or tags.get("brand")
+                        or tags.get("operator")
+                        or "Packeta / Z-BOX"
+                    )
+                    if "z-box" not in str(raw_name).lower() and "packeta" not in str(raw_name).lower() and "zásielkovňa" not in str(raw_name).lower():
+                        display_name = f"Z-BOX / Výdajné miesto – {raw_name}"
+                    else:
+                        display_name = str(raw_name)
 
-                points.append({
-                    "name": full_label,
-                    "lat": float(elat),
-                    "lon": float(elon),
+                    street = tags.get("addr:street", "")
+                    housenr = tags.get("addr:housenumber", "")
+                    city = tags.get("addr:city", "")
+                    postcode = tags.get("addr:postcode", "")
+                    addr_parts = [p for p in [f"{street} {housenr}".strip(), f"{postcode} {city}".strip()] if p]
+                    addr_str = ", ".join(addr_parts)
+                    full_label = f"{display_name} ({addr_str})" if addr_str else display_name
+
+                    points.append({
+                        "name": full_label,
+                        "lat": float(elat),
+                        "lon": float(elon),
+                    })
+            if points:
+                break
+        except Exception:
+            continue
+
+    # Ak Overpass nevrátil body (napr. časový limit alebo preťažený server), skúsime Nominatim hľadanie Z-BOX / Packeta v okolí
+    if not points:
+        delta = radius_m / 111000.0
+        cos_lat = max(0.2, abs(_math_mod.cos(_math_mod.radians(lat))))
+        dlon = delta / cos_lat
+        viewbox = f"{lon - dlon},{lat - delta},{lon + dlon},{lat + delta}"
+        for q_term in ["Z-BOX", "Packeta", "Zásielkovňa"]:
+            try:
+                nom_url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode({
+                    "q": q_term,
+                    "format": "json",
+                    "limit": 25,
+                    "bounded": 1,
+                    "viewbox": viewbox,
+                    "countrycodes": "sk",
                 })
-    except Exception:
-        pass
+                nom_req = urllib.request.Request(
+                    nom_url,
+                    headers={"User-Agent": "MajamiStudioOrderApp/1.0 (contact@majamistudio.sk)"},
+                )
+                with urllib.request.urlopen(nom_req, timeout=7) as resp:
+                    items = _json_mod.loads(resp.read().decode("utf-8"))
+                    for it in items:
+                        plat = float(it["lat"])
+                        plon = float(it["lon"])
+                        ckey = (round(plat, 5), round(plon, 5))
+                        if ckey in seen_coords:
+                            continue
+                        seen_coords.add(ckey)
+                        disp = str(it.get("display_name") or q_term)
+                        short_name = disp.split(",")[0].strip() if disp else q_term
+                        points.append({
+                            "name": f"{short_name} ({disp[:75]})",
+                            "lat": plat,
+                            "lon": plon,
+                        })
+            except Exception:
+                continue
+
     return points
 
 
@@ -1588,11 +1640,13 @@ with tab_customer:
                 if geo:
                     clat, clon, _ = geo
                     st.session_state["packeta_map_center"] = (clat, clon)
-                    pts = _fetch_packeta_points_osm(clat, clon, radius_m=9000)
+                    pts = _fetch_packeta_points_osm(clat, clon, radius_m=12000)
                     st.session_state["packeta_map_points"] = pts
 
             c_lat, c_lon = st.session_state["packeta_map_center"]
             pkt_pts = st.session_state["packeta_map_points"]
+            if not pkt_pts:
+                st.warning("Pre zadané okolie sa zatiaľ nepodarilo načítať body zo servera. Skúste kliknúť na **Načítať body na mape** alebo zadať názov/adresu Z-BOXu priamo nižšie.")
             _render_packeta_leaflet_map(c_lat, c_lon, pkt_pts, height=330)
 
             if pkt_pts:
