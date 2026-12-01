@@ -189,6 +189,202 @@ def format_full_address(city: str, street: str, house_no: str, psc: str) -> str:
     city_part = " ".join(part for part in [psc.strip(), city.strip()] if part)
     return ", ".join(part for part in [street_part, city_part] if part)
 
+def _geocode_location_osm(query_text: str) -> tuple[float, float, str] | None:
+    q = query_text.strip()
+    if not q:
+        return None
+    search_q = q if "slovakia" in q.lower() or "slovensko" in q.lower() else f"{q}, Slovensko"
+    url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode({
+        "q": search_q,
+        "format": "json",
+        "limit": 1,
+        "countrycodes": "sk",
+    })
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "MajamiStudioOrderApp/1.0 (contact@majamistudio.sk)"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            import json as _json_mod
+            data = _json_mod.loads(resp.read().decode("utf-8"))
+            if data:
+                return float(data[0]["lat"]), float(data[0]["lon"]), str(data[0].get("display_name", q))
+    except Exception:
+        pass
+    return None
+
+
+def _fetch_packeta_points_osm(lat: float, lon: float, radius_m: int = 8000) -> list[dict]:
+    overpass_query = f"""
+    [out:json][timeout:10];
+    (
+      node["parcel_locker"="yes"](around:{radius_m},{lat},{lon});
+      node["amenity"="parcel_locker"](around:{radius_m},{lat},{lon});
+      node["brand"~"Packeta|Zásielkovňa|Z-BOX",i](around:{radius_m},{lat},{lon});
+      node["operator"~"Packeta|Zásielkovňa|Z-BOX",i](around:{radius_m},{lat},{lon});
+      way["parcel_locker"="yes"](around:{radius_m},{lat},{lon});
+      way["amenity"="parcel_locker"](around:{radius_m},{lat},{lon});
+    );
+    out center 60;
+    """
+    url = "https://overpass-api.de/api/interpreter"
+    req = urllib.request.Request(
+        url,
+        data=urllib.parse.urlencode({"data": overpass_query}).encode("utf-8"),
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "MajamiStudioOrderApp/1.0 (contact@majamistudio.sk)",
+        },
+        method="POST",
+    )
+    points: list[dict] = []
+    seen_coords: set[tuple[float, float]] = set()
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            import json as _json_mod
+            payload = _json_mod.loads(resp.read().decode("utf-8"))
+            for el in payload.get("elements", []):
+                elat = el.get("lat")
+                elon = el.get("lon")
+                if elat is None or elon is None:
+                    center = el.get("center") or {}
+                    elat = center.get("lat")
+                    elon = center.get("lon")
+                if elat is None or elon is None:
+                    continue
+                coord_key = (round(float(elat), 5), round(float(elon), 5))
+                if coord_key in seen_coords:
+                    continue
+                seen_coords.add(coord_key)
+
+                tags = el.get("tags") or {}
+                raw_name = (
+                    tags.get("name")
+                    or tags.get("brand")
+                    or tags.get("operator")
+                    or "Packeta / Z-BOX"
+                )
+                if "z-box" not in str(raw_name).lower() and "packeta" not in str(raw_name).lower() and "zásielkovňa" not in str(raw_name).lower():
+                    display_name = f"Z-BOX / Výdajné miesto – {raw_name}"
+                else:
+                    display_name = str(raw_name)
+
+                street = tags.get("addr:street", "")
+                housenr = tags.get("addr:housenumber", "")
+                city = tags.get("addr:city", "")
+                postcode = tags.get("addr:postcode", "")
+                addr_parts = [p for p in [f"{street} {housenr}".strip(), f"{postcode} {city}".strip()] if p]
+                addr_str = ", ".join(addr_parts)
+                full_label = f"{display_name} ({addr_str})" if addr_str else display_name
+
+                points.append({
+                    "name": full_label,
+                    "lat": float(elat),
+                    "lon": float(elon),
+                })
+    except Exception:
+        pass
+    return points
+
+
+def _render_packeta_leaflet_map(center_lat: float, center_lon: float, points: list[dict], height: int = 330) -> None:
+    import json as _json_mod
+    pts_json = _json_mod.dumps(points, ensure_ascii=False)
+    html_code = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+      <style>
+        html, body, #map {{ margin: 0; padding: 0; width: 100%; height: 100%; border-radius: 10px; }}
+        .packeta-bar {{
+          position: absolute; bottom: 8px; left: 8px; right: 8px; z-index: 1000;
+          background: rgba(17, 24, 39, 0.90); color: #fff; padding: 7px 11px;
+          border-radius: 8px; font-family: sans-serif; font-size: 12.5px;
+          display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }}
+        .packeta-copy-btn {{
+          background: #22c55e; color: #052e16; border: none; border-radius: 6px;
+          padding: 4px 9px; font-weight: 700; cursor: pointer; font-size: 12px;
+        }}
+      </style>
+    </head>
+    <body>
+      <div id="map"></div>
+      <div class="packeta-bar">
+        <span id="picked-info">Kliknite na Z-BOX / bod na mape pre výber</span>
+        <button class="packeta-copy-btn" id="copy-picked-btn" type="button">Kopírovať výber</button>
+      </div>
+      <script>
+        const map = L.map('map').setView([{center_lat}, {center_lon}], 13);
+        L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }}).addTo(map);
+
+        const points = {pts_json};
+        let selectedPointName = "";
+
+        function selectPoint(name) {{
+          selectedPointName = name;
+          document.getElementById('picked-info').innerText = "Vybrané: " + name;
+          try {{
+            const parentDoc = window.parent.document;
+            const inputs = parentDoc.querySelectorAll('input[type="text"], input:not([type])');
+            for (const inp of inputs) {{
+              const ph = (inp.getAttribute('placeholder') || '').toLowerCase();
+              const aria = (inp.getAttribute('aria-label') || '').toLowerCase();
+              if (ph.includes('z-box') || aria.includes('z-box') || ph.includes('packeta') || aria.includes('packeta')) {{
+                const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                nativeInputValueSetter.call(inp, name);
+                inp.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                inp.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                break;
+              }}
+            }}
+          }} catch (e) {{}}
+        }}
+
+        points.forEach((pt) => {{
+          const marker = L.circleMarker([pt.lat, pt.lon], {{
+            radius: 9,
+            fillColor: '#e11d48',
+            color: '#ffffff',
+            weight: 2,
+            opacity: 1,
+            fillOpacity: 0.92
+          }}).addTo(map);
+          marker.bindPopup("<b>" + pt.name + "</b><br><small>Kliknutím vyberiete toto miesto</small>");
+          marker.on('click', () => {{
+            marker.openPopup();
+            selectPoint(pt.name);
+          }});
+        }});
+
+        map.on('click', (e) => {{
+          const lat = e.latlng.lat.toFixed(5);
+          const lon = e.latlng.lng.toFixed(5);
+          selectPoint("Bod na mape (" + lat + ", " + lon + ")");
+        }});
+
+        document.getElementById('copy-picked-btn').addEventListener('click', () => {{
+          if (!selectedPointName) return;
+          if (navigator.clipboard && navigator.clipboard.writeText) {{
+            navigator.clipboard.writeText(selectedPointName).catch(() => {{}});
+          }}
+          document.getElementById('picked-info').innerText = "Skopírované – vložte do poľa nižšie: " + selectedPointName;
+        }});
+      </script>
+    </body>
+    </html>
+    """
+    components.html(html_code, height=height)
+
+
 # --- CENÍK A POŠTOVNÉ ---
 SHIPPING_COST_EUR = 3.50
 FREE_SHIPPING_THRESHOLD_EUR = 50.00
@@ -339,7 +535,15 @@ TEXTS = {
         "summary_magnets": "Magnetky ({pcs} ks)",
         "delivery_label": "Spôsob prevzatia",
         "delivery_post": "Poštou (3,50 €, nad 50,00 € zadarmo)",
+        "delivery_packeta": "Packeta / Z-BOX (3,50 €, nad 50,00 € zadarmo)",
         "delivery_pickup": "Osobný odber (0,00 €)",
+        "packeta_header": "**Výber Z-BOXu / výdajného miesta Packeta na mape:**",
+        "packeta_search_label": "Vyhľadať mesto, obec alebo PSČ na mape",
+        "packeta_search_ph": "napr. Topoľčany, Nitra, Preseľany alebo 956 12",
+        "packeta_search_btn": "🔍 Načítať body na mape",
+        "packeta_selected_label": "Vybraný Z-BOX / výdajné miesto Packeta",
+        "packeta_selected_ph": "Kliknite na bod na mape alebo vpíšte názov a adresu Z-BOXu (napr. Z-BOX Topoľčany, Krušovská)",
+        "packeta_banner": "📦 Zvolili ste dopravu Packeta / Z-BOX (3,50 €, nad 50,00 € zadarmo).",
         "summary_shipping": "Poštovné",
         "summary_free_shipping": "Zadarmo (nad 50,00 €)",
         "summary_individual": "Individuálna",
@@ -403,7 +607,15 @@ TEXTS = {
         "summary_magnets": "Magnets ({pcs} pcs)",
         "delivery_label": "Delivery method",
         "delivery_post": "Post (€3.50, free over €50.00)",
+        "delivery_packeta": "Packeta / Z-BOX (€3.50, free over €50.00)",
         "delivery_pickup": "Personal pickup (€0.00)",
+        "packeta_header": "**Select Packeta Z-BOX / pickup point on the map:**",
+        "packeta_search_label": "Search city, town, or postal code on the map",
+        "packeta_search_ph": "e.g. Topoľčany, Nitra, Preseľany or 956 12",
+        "packeta_search_btn": "🔍 Load points on map",
+        "packeta_selected_label": "Selected Packeta Z-BOX / pickup point",
+        "packeta_selected_ph": "Click a pin on the map or enter the Z-BOX name and address",
+        "packeta_banner": "📦 You selected Packeta / Z-BOX delivery (€3.50, free over €50.00).",
         "summary_shipping": "Shipping",
         "summary_free_shipping": "Free (over €50.00)",
         "summary_individual": "Individual",
@@ -464,7 +676,12 @@ def _format_slovak_meta(meta_text: str) -> str:
     orient_sk = "Na dĺžku (6,5 × 9 cm)" if orient_raw == "portrait" else ("Na šírku (9 × 6,5 cm)" if orient_raw == "landscape" else orient_raw)
 
     delivery_raw = meta.get("delivery", "")
-    delivery_sk = "Osobný odber" if delivery_raw == "pickup" else ("Poštou" if delivery_raw == "post" else delivery_raw)
+    delivery_sk = (
+        "Osobný odber"
+        if delivery_raw == "pickup"
+        else ("Packeta / Z-BOX" if delivery_raw == "packeta" else ("Poštou" if delivery_raw == "post" else delivery_raw))
+    )
+    packeta_val = meta.get("packeta_point", "")
 
     total_raw = meta.get("order_total_eur", "")
     if total_raw == "individual":
@@ -496,6 +713,7 @@ def _format_slovak_meta(meta_text: str) -> str:
         ("Počet kusov", meta.get("qty", "")),
         ("Orientácia", orient_sk),
         ("Spôsob prevzatia", delivery_sk),
+        ("Packeta Z-BOX / výdajné miesto", packeta_val),
         ("Celková suma objednávky", total_sk),
         ("Čas objednávky", meta.get("time", "")),
         ("Vytlačené", printed_sk),
@@ -702,6 +920,8 @@ def load_orders():
                     "address": full_addr,
                     "qty": int(meta.get("qty", "1")),
                     "orient": meta.get("orient", "portrait"),
+                    "delivery": meta.get("delivery", "post"),
+                    "packeta_point": meta.get("packeta_point", ""),
                     "time": meta.get("time", ""),
                     "printed": meta.get("printed", "false") == "true",
                     "img_path": img_file,
@@ -1328,12 +1548,68 @@ with tab_customer:
 
         delivery_mode = st.radio(
             T["delivery_label"],
-            options=["post", "pickup"],
-            format_func=lambda x: T["delivery_post"] if x == "post" else T["delivery_pickup"],
+            options=["post", "packeta", "pickup"],
+            format_func=lambda x: (
+                T["delivery_post"]
+                if x == "post"
+                else (T["delivery_packeta"] if x == "packeta" else T["delivery_pickup"])
+            ),
             horizontal=True,
             key="delivery_mode_radio",
         )
         is_pickup = delivery_mode == "pickup"
+        is_packeta = delivery_mode == "packeta"
+
+        if "packeta_map_center" not in st.session_state:
+            st.session_state["packeta_map_center"] = (48.5600, 18.1700)
+        if "packeta_map_points" not in st.session_state:
+            st.session_state["packeta_map_points"] = []
+        if "ulozene_packeta_bod" not in st.session_state:
+            st.session_state["ulozene_packeta_bod"] = ""
+
+        packeta_point = ""
+        if is_packeta:
+            st.markdown(T["packeta_header"])
+            p_scol1, p_scol2 = st.columns([3, 1])
+            with p_scol1:
+                pkt_query = st.text_input(
+                    T["packeta_search_label"],
+                    value=st.session_state.get("ulozene_mesto_zakaznika", "") or "Topoľčany",
+                    placeholder=T["packeta_search_ph"],
+                    key="packeta_search_query",
+                )
+            with p_scol2:
+                st.write("")
+                st.write("")
+                load_pkt_clicked = st.button(T["packeta_search_btn"], key="load_pkt_map_btn", use_container_width=True)
+
+            if load_pkt_clicked or not st.session_state["packeta_map_points"]:
+                geo = _geocode_location_osm(pkt_query)
+                if geo:
+                    clat, clon, _ = geo
+                    st.session_state["packeta_map_center"] = (clat, clon)
+                    pts = _fetch_packeta_points_osm(clat, clon, radius_m=9000)
+                    st.session_state["packeta_map_points"] = pts
+
+            c_lat, c_lon = st.session_state["packeta_map_center"]
+            pkt_pts = st.session_state["packeta_map_points"]
+            _render_packeta_leaflet_map(c_lat, c_lon, pkt_pts, height=330)
+
+            if pkt_pts:
+                pt_names = [""] + [p["name"] for p in pkt_pts]
+                chosen_from_list = st.selectbox(
+                    "Alebo vyberte Z-BOX / výdajné miesto zo zoznamu v okolí:",
+                    options=pt_names,
+                    key="packeta_list_select",
+                )
+                if chosen_from_list:
+                    st.session_state["ulozene_packeta_bod"] = chosen_from_list
+
+            packeta_point = st.text_input(
+                T["packeta_selected_label"],
+                placeholder=T["packeta_selected_ph"],
+                key="ulozene_packeta_bod",
+            )
 
         calc = calculate_order_total(celkom_ks)
         st.divider()
@@ -1362,12 +1638,17 @@ with tab_customer:
 
         if is_pickup:
             st.info(T["pickup_banner"])
+        elif is_packeta:
+            if calc["free_shipping"]:
+                st.success(T["free_shipping_banner"])
+            else:
+                st.info(T["packeta_banner"])
         elif calc["free_shipping"]:
             st.success(T["free_shipping_banner"])
 
         st.divider()
         st.markdown(T["contact_header"])
-        if is_pickup:
+        if is_pickup or is_packeta:
             c_det1, c_det2, c_det3 = st.columns(3)
             with c_det1:
                 customer_name = st.text_input(
@@ -1528,7 +1809,8 @@ with tab_customer:
                         f"address={clean_address}",
                         f"qty={int(item['qty'])}",
                         f"orient={item['orient']}",
-                        f"delivery={'pickup' if is_pickup else 'post'}",
+                        f"delivery={'pickup' if is_pickup else ('packeta' if is_packeta else 'post')}",
+                        f"packeta_point={packeta_point.strip() if is_packeta else ''}",
                         f"order_total_eur={format(effective_total_eur, '.2f')}",
                         f"time={now_str}",
                         "printed=false",
@@ -1544,7 +1826,7 @@ with tab_customer:
                     f"Čas: {now_str}",
                     f"Zákazník: {clean_name}",
                     f"Počet fotiek: {len(kosik)} | Spolu: {celkom_ks} ks",
-                    f"Spôsob prevzatia: {'Osobný odber' if is_pickup else 'Poštou'}",
+                    f"Spôsob prevzatia: {'Osobný odber' if is_pickup else ('Packeta / Z-BOX' if is_packeta else 'Poštou')}",
                     f"Poštovné: {doprava_str}",
                     f"Suma: {suma_str}",
                 ]
@@ -1552,6 +1834,8 @@ with tab_customer:
                     tg_lines.append(f"Telefón: {clean_phone}")
                 if clean_email:
                     tg_lines.append(f"E-mail: {clean_email}")
+                if is_packeta and packeta_point.strip():
+                    tg_lines.append(f"Packeta Z-BOX / bod: {packeta_point.strip()}")
                 if clean_address:
                     tg_lines.append(f"Adresa: {clean_address}")
 
@@ -1713,6 +1997,8 @@ with tab_admin:
                 "phone": o.get("phone", ""),
                 "email": o.get("email", ""),
                 "address": o.get("address", ""),
+                "delivery": o.get("delivery", "post"),
+                "packeta_point": o.get("packeta_point", ""),
                 "time": o.get("time", ""),
                 "items": [],
             }
@@ -1888,8 +2174,12 @@ with tab_admin:
                         details.append(f"📞 {grp['phone']}")
                     if grp.get("email"):
                         details.append(f"✉️ {grp['email']}")
+                    if grp.get("packeta_point"):
+                        details.append(f"📦 Packeta: {grp['packeta_point']}")
+                    elif grp.get("delivery") == "pickup":
+                        details.append("📦 Osobný odber")
                     if grp.get("address"):
-                        details.append(f"📦 {grp['address']}")
+                        details.append(f"🏠 {grp['address']}")
                     if grp.get("time"):
                         details.append(f"🕒 {grp['time']}")
                     if details:
