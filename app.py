@@ -237,13 +237,13 @@ TEXTS = {
         "summary_magnets": "Magnetky ({pcs} ks)",
         "delivery_label": "Spôsob prevzatia",
         "delivery_post": "Poštou (3,50 €, nad 50,00 € zadarmo)",
-        "delivery_pickup": "Väčší odber (cena individuálna)",
+        "delivery_pickup": "Osobný odber (0,00 €)",
         "summary_shipping": "Poštovné",
         "summary_free_shipping": "Zadarmo (nad 50,00 €)",
         "summary_individual": "Individuálna",
         "summary_total": "Výsledná suma na úhradu",
         "free_shipping_banner": "🎉 Máte objednávku nad 50,00 € – poštovné máte zadarmo a nezapočítava sa do výslednej sumy.",
-        "pickup_banner": "🤝 Pri väčšom odbere je cena individuálna – dohodneme ju priamo s vami.",
+        "pickup_banner": "🤝 Zvolili ste osobný odber – poštovné sa nepripočítava (0,00 €).",
         "contact_header": "**Údaje pre odoslanie a kontakt:**",
         "name_label": "Meno a priezvisko *",
         "name_ph": "napr. Ján Novák",
@@ -301,13 +301,13 @@ TEXTS = {
         "summary_magnets": "Magnets ({pcs} pcs)",
         "delivery_label": "Delivery method",
         "delivery_post": "Post (€3.50, free over €50.00)",
-        "delivery_pickup": "In-person / bulk pickup (individual price)",
+        "delivery_pickup": "Personal pickup (€0.00)",
         "summary_shipping": "Shipping",
         "summary_free_shipping": "Free (over €50.00)",
         "summary_individual": "Individual",
         "summary_total": "Total to pay",
         "free_shipping_banner": "🎉 Your order is over €50.00 – shipping is free and not included in the total.",
-        "pickup_banner": "🤝 For in-person / bulk pickup, pricing is individual and agreed directly with you.",
+        "pickup_banner": "🤝 You selected personal pickup – no shipping fee is added (€0.00).",
         "contact_header": "**Shipping & contact details:**",
         "name_label": "Full name *",
         "name_ph": "e.g. John Smith",
@@ -362,7 +362,7 @@ def _format_slovak_meta(meta_text: str) -> str:
     orient_sk = "Na dĺžku (6,5 × 9 cm)" if orient_raw == "portrait" else ("Na šírku (9 × 6,5 cm)" if orient_raw == "landscape" else orient_raw)
 
     delivery_raw = meta.get("delivery", "")
-    delivery_sk = "Väčší odber" if delivery_raw == "pickup" else ("Poštou" if delivery_raw == "post" else delivery_raw)
+    delivery_sk = "Osobný odber" if delivery_raw == "pickup" else ("Poštou" if delivery_raw == "post" else delivery_raw)
 
     total_raw = meta.get("order_total_eur", "")
     if total_raw == "individual":
@@ -945,7 +945,7 @@ with tab_customer:
         st.markdown(T["step2_title"])
         preview_placeholder = st.empty()
 
-        # Všetky úpravy (jas, kontrast, farby, doostrenie) zabalené v jednom rozbaľovacom paneli pod náhľadom
+        # Úprava jasu a kontrastu zabalená v rozbaľovacom paneli pod náhľadom
         with st.expander(T["expander_title"], expanded=False):
             brightness = st.slider(
                 T["brightness"],
@@ -963,31 +963,11 @@ with tab_customer:
                 step=0.05,
                 key=f"kontrast_{st.session_state['pocitadlo_nahratia']}",
             )
-            saturation = st.slider(
-                T["saturation"],
-                min_value=0.0,
-                max_value=1.6,
-                value=1.0,
-                step=0.05,
-                key=f"sytost_{st.session_state['pocitadlo_nahratia']}",
-            )
-            sharpness = st.slider(
-                T["sharpness"],
-                min_value=0.5,
-                max_value=2.0,
-                value=1.0,
-                step=0.05,
-                key=f"doostrenie_{st.session_state['pocitadlo_nahratia']}",
-            )
 
         if brightness != 1.0:
             cropped_raw = ImageEnhance.Brightness(cropped_raw).enhance(brightness)
         if contrast != 1.0:
             cropped_raw = ImageEnhance.Contrast(cropped_raw).enhance(contrast)
-        if saturation != 1.0:
-            cropped_raw = ImageEnhance.Color(cropped_raw).enhance(saturation)
-        if sharpness != 1.0:
-            cropped_raw = ImageEnhance.Sharpness(cropped_raw).enhance(sharpness)
 
         final_img = cropped_raw.resize((final_w, final_h), Image.Resampling.LANCZOS)
         preview_placeholder.image(final_img, caption=T["preview_cap"], width=240)
@@ -1018,6 +998,7 @@ with tab_customer:
         st.markdown(T["cart_header"].format(count=len(kosik), pcs=celkom_ks))
 
         remove_uid = None
+        qty_changed = False
         cols_per_row = 5
         for start_i in range(0, len(kosik), cols_per_row):
             row_items = kosik[start_i : start_i + cols_per_row]
@@ -1025,9 +1006,23 @@ with tab_customer:
             for idx_in_row, item in enumerate(row_items):
                 with cols[idx_in_row]:
                     st.image(item["png_bytes"], use_container_width=True)
-                    st.markdown(f"**{item['qty']} {T['pcs_unit']}**")
+                    new_item_qty = st.number_input(
+                        T["pcs_unit"],
+                        min_value=1,
+                        max_value=20,
+                        value=int(item["qty"]),
+                        step=1,
+                        key=f"cart_qty_{item['uid']}",
+                        label_visibility="collapsed",
+                    )
+                    if int(new_item_qty) != int(item["qty"]):
+                        item["qty"] = int(new_item_qty)
+                        qty_changed = True
                     if st.button(T["remove_btn"], key=f"rm_{item['uid']}", use_container_width=True):
                         remove_uid = item["uid"]
+
+        if qty_changed and remove_uid is None:
+            st.rerun()
 
         if remove_uid is not None:
             st.session_state["kosik_fotiek"] = [
@@ -1047,12 +1042,15 @@ with tab_customer:
         calc = calculate_order_total(celkom_ks)
         st.divider()
         st.markdown(T["summary_header"])
+        effective_shipping_eur = 0.0 if is_pickup else calc["shipping_eur"]
+        effective_total_eur = round(calc["magnets_eur"] + effective_shipping_eur, 2)
+
         s_col1, s_col2, s_col3 = st.columns(3)
         with s_col1:
             st.metric(
                 label=T["summary_magnets"].format(pcs=celkom_ks),
-                value=T["summary_individual"] if is_pickup else format_eur(calc["magnets_eur"]),
-                delta=None if is_pickup else (format_eur(calc["unit_eur"]) + (" / ks" if selected_lang == "sk" else " / pc")),
+                value=format_eur(calc["magnets_eur"]),
+                delta=format_eur(calc["unit_eur"]) + (" / ks" if selected_lang == "sk" else " / pc"),
                 delta_color="off",
             )
         with s_col2:
@@ -1063,7 +1061,7 @@ with tab_customer:
         with s_col3:
             st.metric(
                 label=T["summary_total"],
-                value=T["summary_individual"] if is_pickup else format_eur(calc["grand_total_eur"]),
+                value=format_eur(effective_total_eur),
             )
 
         if is_pickup:
@@ -1073,49 +1071,74 @@ with tab_customer:
 
         st.divider()
         st.markdown(T["contact_header"])
-        c_det1, c_det2 = st.columns(2)
-        with c_det1:
-            customer_name = st.text_input(
-                T["name_label"],
-                placeholder=T["name_ph"],
-                key="ulozene_meno_zakaznika",
-            )
-            customer_email = st.text_input(
-                T["email_label"],
-                placeholder=T["email_ph"],
-                key="ulozene_email_zakaznika",
-            )
-        with c_det2:
-            customer_phone = st.text_input(
-                T["phone_label"],
-                placeholder=T["phone_ph"],
-                key="ulozene_telefon_zakaznika",
-            )
-            customer_city = st.text_input(
-                T["city_label"],
-                placeholder=T["city_ph"],
-                key="ulozene_mesto_zakaznika",
-            )
+        if is_pickup:
+            c_det1, c_det2, c_det3 = st.columns(3)
+            with c_det1:
+                customer_name = st.text_input(
+                    T["name_label"],
+                    placeholder=T["name_ph"],
+                    key="ulozene_meno_zakaznika",
+                )
+            with c_det2:
+                customer_phone = st.text_input(
+                    T["phone_label"],
+                    placeholder=T["phone_ph"],
+                    key="ulozene_telefon_zakaznika",
+                )
+            with c_det3:
+                customer_email = st.text_input(
+                    T["email_label"],
+                    placeholder=T["email_ph"],
+                    key="ulozene_email_zakaznika",
+                )
+            customer_city = ""
+            customer_street = ""
+            customer_house_no = ""
+            customer_psc = ""
+        else:
+            c_det1, c_det2 = st.columns(2)
+            with c_det1:
+                customer_name = st.text_input(
+                    T["name_label"],
+                    placeholder=T["name_ph"],
+                    key="ulozene_meno_zakaznika",
+                )
+                customer_email = st.text_input(
+                    T["email_label"],
+                    placeholder=T["email_ph"],
+                    key="ulozene_email_zakaznika",
+                )
+            with c_det2:
+                customer_phone = st.text_input(
+                    T["phone_label"],
+                    placeholder=T["phone_ph"],
+                    key="ulozene_telefon_zakaznika",
+                )
+                customer_city = st.text_input(
+                    T["city_label"],
+                    placeholder=T["city_ph"],
+                    key="ulozene_mesto_zakaznika",
+                )
 
-        c_addr1, c_addr2, c_addr3 = st.columns([2, 1, 1])
-        with c_addr1:
-            customer_street = st.text_input(
-                T["street_label"],
-                placeholder=T["street_ph"],
-                key="ulozene_ulica_zakaznika",
-            )
-        with c_addr2:
-            customer_house_no = st.text_input(
-                T["house_no_label"],
-                placeholder=T["house_no_ph"],
-                key="ulozene_cislo_domu_zakaznika",
-            )
-        with c_addr3:
-            customer_psc = st.text_input(
-                T["psc_label"],
-                placeholder=T["psc_ph"],
-                key="ulozene_psc_zakaznika",
-            )
+            c_addr1, c_addr2, c_addr3 = st.columns([2, 1, 1])
+            with c_addr1:
+                customer_street = st.text_input(
+                    T["street_label"],
+                    placeholder=T["street_ph"],
+                    key="ulozene_ulica_zakaznika",
+                )
+            with c_addr2:
+                customer_house_no = st.text_input(
+                    T["house_no_label"],
+                    placeholder=T["house_no_ph"],
+                    key="ulozene_cislo_domu_zakaznika",
+                )
+            with c_addr3:
+                customer_psc = st.text_input(
+                    T["psc_label"],
+                    placeholder=T["psc_ph"],
+                    key="ulozene_psc_zakaznika",
+                )
 
         st.markdown(
             f"""
@@ -1207,21 +1230,21 @@ with tab_customer:
                         f"qty={int(item['qty'])}",
                         f"orient={item['orient']}",
                         f"delivery={'pickup' if is_pickup else 'post'}",
-                        f"order_total_eur={'individual' if is_pickup else format(calculate_order_total(celkom_ks)['grand_total_eur'], '.2f')}",
+                        f"order_total_eur={format(effective_total_eur, '.2f')}",
                         f"time={now_str}",
                         "printed=false",
                     ])
                     (order_folder / "meta.txt").write_text(meta_content, encoding="utf-8")
 
                 calc_summary = calculate_order_total(celkom_ks)
-                suma_str = "Individuálna" if is_pickup else format_eur(calc_summary["grand_total_eur"])
-                doprava_str = "Väčší odber" if is_pickup else ("Zadarmo (nad 50,00 €)" if calc_summary["free_shipping"] else format_eur(calc_summary["shipping_eur"]))
+                suma_str = format_eur(effective_total_eur)
+                doprava_str = "Osobný odber (0,00 €)" if is_pickup else ("Zadarmo (nad 50,00 €)" if calc_summary["free_shipping"] else format_eur(calc_summary["shipping_eur"]))
                 tg_lines = [
                     "🧲 Nová objednávka – Majami studio",
                     f"Čas: {now_str}",
                     f"Zákazník: {clean_name}",
                     f"Počet fotiek: {len(kosik)} | Spolu: {celkom_ks} ks",
-                    f"Spôsob prevzatia: {'Väčší odber' if is_pickup else 'Poštou'}",
+                    f"Spôsob prevzatia: {'Osobný odber' if is_pickup else 'Poštou'}",
                     f"Poštovné: {doprava_str}",
                     f"Suma: {suma_str}",
                 ]
@@ -1315,7 +1338,7 @@ with tab_admin:
         st.query_params.pop("admin", None)
         st.rerun()
 
-    st.subheader("Prijaté fotky a generovanie hárku A4 (5 pozícií)")
+    st.markdown("### 1. Tlač A4")
 
     if not any(p.exists() for p in TEMPLATE_PATHS.values()):
         st.error("Chýba súbor šablóny. Vlož súbory šablón (sablona 1.pdf až sablona 5.pdf) do priečinka s aplikáciou.")
@@ -1324,6 +1347,24 @@ with tab_admin:
     unprinted = [o for o in orders if not o["printed"]]
 
     st.write(f"Nezotlačené položky: {len(unprinted)} | Celkom prijatých: {len(orders)}")
+
+    grouped_orders_map: dict[str, dict] = {}
+    for o in orders:
+        parts = str(o["id"]).split("_")
+        batch_prefix = f"{parts[0]}_{parts[1]}" if len(parts) >= 2 else str(o["id"])
+        grp_key = f"{batch_prefix}__{o['name']}"
+        if grp_key not in grouped_orders_map:
+            grouped_orders_map[grp_key] = {
+                "grp_key": grp_key,
+                "name": o["name"],
+                "phone": o.get("phone", ""),
+                "email": o.get("email", ""),
+                "address": o.get("address", ""),
+                "time": o.get("time", ""),
+                "items": [],
+            }
+        grouped_orders_map[grp_key]["items"].append(o)
+    grouped_orders = list(grouped_orders_map.values())
 
     if not orders:
         st.info("Zatiaľ tu nie sú žiadne prijaté fotky.")
@@ -1390,31 +1431,14 @@ with tab_admin:
                 st.session_state.pop("last_png_slots", None)
                 st.rerun()
 
-        st.divider()
-        st.markdown("Zoznam všetkých prijatých objednávok:")
+    st.divider()
+    st.markdown("### 2. Zoznam objednávok a čistenie")
 
-        # Zoskupenie jednotlivých fotiek do objednávok (rovnaký časový prefix YYYYMMDD_HHMMSS + meno zákazníka)
-        grouped_orders_map: dict[str, dict] = {}
-        for o in orders:
-            parts = str(o["id"]).split("_")
-            batch_prefix = f"{parts[0]}_{parts[1]}" if len(parts) >= 2 else str(o["id"])
-            grp_key = f"{batch_prefix}__{o['name']}"
-            if grp_key not in grouped_orders_map:
-                grouped_orders_map[grp_key] = {
-                    "grp_key": grp_key,
-                    "name": o["name"],
-                    "phone": o.get("phone", ""),
-                    "email": o.get("email", ""),
-                    "address": o.get("address", ""),
-                    "time": o.get("time", ""),
-                    "items": [],
-                }
-            grouped_orders_map[grp_key]["items"].append(o)
-
-        grouped_orders = list(grouped_orders_map.values())
+    if not orders:
+        st.info("Zatiaľ tu nie sú žiadne prijaté fotky.")
+    else:
         selected_printed_item_ids: set[str] = set()
         selected_printed_orders_count = 0
-        selected_unprinted_orders_count = 0
 
         for grp in grouped_orders[:30]:
             grp_items = grp["items"]
@@ -1464,78 +1488,60 @@ with tab_admin:
                 if printed_in_grp:
                     selected_printed_item_ids.update(printed_in_grp)
                     selected_printed_orders_count += 1
-                if not all_printed:
-                    selected_unprinted_orders_count += 1
-
-        st.divider()
-        st.markdown("### Zálohovanie prijatých fotiek")
-        st.divider()
-        st.markdown("### Čistenie už vytlačených objednávok")
 
         printed_orders = [o for o in orders if o.get("printed")]
-        st.write(f"Zaškrtnuté vytlačené objednávky na vymazanie: **{selected_printed_orders_count}** (položiek: {len(selected_printed_item_ids)})")
-        if selected_unprinted_orders_count > 0:
-            st.caption("Poznámka: Nevytlačené položky sa nevymažú – vymažú sa len už vytlačené.")
 
         def _run_delete_selected_printed():
             removed_cnt = delete_printed_orders(printed_orders, allowed_ids=selected_printed_item_ids)
             st.session_state["deleted_printed_count"] = removed_cnt
-            st.session_state["confirm_delete_printed"] = False
             for grp in grouped_orders[:30]:
                 k = f"sel_ord_{grp['grp_key']}"
                 if k in st.session_state:
                     st.session_state[k] = False
 
         if st.session_state.get("deleted_printed_count"):
-            st.success(f"Vymazaných {st.session_state.pop('deleted_printed_count')} už vytlačených položiek zo zaškrtnutých objednávok.")
+            st.success(f"Vymazaných {st.session_state.pop('deleted_printed_count')} vytlačených položiek.")
 
-        if selected_printed_item_ids:
-            confirm_delete = st.checkbox(
-                "Potvrdzujem, že mám zálohu a chcem zmazať len zaškrtnuté vytlačené objednávky",
-                key="confirm_delete_printed",
-            )
-            st.button(
-                "🗑️ Vymazať zaškrtnuté vytlačené objednávky",
-                disabled=not confirm_delete,
-                on_click=_run_delete_selected_printed,
-            )
-        else:
-            st.caption("Zaškrtni okienko pri vytlačenej objednávke v zozname vyššie, ktorú chceš vymazať.")
-
-        if st.button("💾 Vytvoriť zálohu všetkých objednávok (.zip)"):
-            zip_path, count_folders = create_orders_backup_zip()
-            if count_folders == 0:
-                st.warning("Nie sú tu zatiaľ žiadne priečinky objednávok na zálohovanie.")
-            else:
-                st.session_state["last_backup_path"] = str(zip_path)
-                st.session_state["last_backup_count"] = count_folders
-                st.success(f"Záloha vytvorená ({count_folders} objednávok): {zip_path.name}")
-
-        if "last_backup_path" in st.session_state and Path(st.session_state["last_backup_path"]).exists():
-            backup_file = Path(st.session_state["last_backup_path"])
-            st.download_button(
-                label=f"⬇️ Stiahnuť zálohu ({backup_file.name})",
-                data=backup_file.read_bytes(),
-                file_name=backup_file.name,
-                mime="application/zip",
-            )
-
-        st.divider()
-        st.markdown("### QR kód pre mobilné nahrávanie")
-
-        qr_url = st.text_input(
-            "Zadaj adresu (URL), na ktorú má QR kód viesť:",
-            value="",
-            placeholder="napr. https://tvoja-appka.streamlit.app",
-            key="qr_target_url",
+        st.button(
+            f"🗑️ Vymazať zaškrtnuté vytlačené objednávky ({selected_printed_orders_count})",
+            disabled=not selected_printed_item_ids,
+            on_click=_run_delete_selected_printed,
         )
 
-        if qr_url.strip():
-            qr_bytes = make_qr_png_bytes(qr_url)
-            st.image(qr_bytes, caption=qr_url.strip(), width=240)
-            st.download_button(
-                label="⬇️ Stiahnuť QR kód (.png)",
-                data=qr_bytes,
-                file_name="qr_kod_fotky.png",
-                mime="image/png",
-            )
+    st.divider()
+    st.markdown("### 3. Záloha a QR kód")
+
+    if st.button("💾 Vytvoriť zálohu všetkých objednávok (.zip)"):
+        zip_path, count_folders = create_orders_backup_zip()
+        if count_folders == 0:
+            st.warning("Nie sú tu zatiaľ žiadne priečinky objednávok na zálohovanie.")
+        else:
+            st.session_state["last_backup_path"] = str(zip_path)
+            st.session_state["last_backup_count"] = count_folders
+            st.success(f"Záloha vytvorená ({count_folders} objednávok): {zip_path.name}")
+
+    if "last_backup_path" in st.session_state and Path(st.session_state["last_backup_path"]).exists():
+        backup_file = Path(st.session_state["last_backup_path"])
+        st.download_button(
+            label=f"⬇️ Stiahnuť zálohu ({backup_file.name})",
+            data=backup_file.read_bytes(),
+            file_name=backup_file.name,
+            mime="application/zip",
+        )
+
+    qr_url = st.text_input(
+        "Zadaj adresu (URL), na ktorú má QR kód viesť:",
+        value="",
+        placeholder="napr. https://tvoja-appka.streamlit.app",
+        key="qr_target_url",
+    )
+
+    if qr_url.strip():
+        qr_bytes = make_qr_png_bytes(qr_url)
+        st.image(qr_bytes, caption=qr_url.strip(), width=240)
+        st.download_button(
+            label="⬇️ Stiahnuť QR kód (.png)",
+            data=qr_bytes,
+            file_name="qr_kod_fotky.png",
+            mime="image/png",
+        )
