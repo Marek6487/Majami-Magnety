@@ -406,8 +406,6 @@ def create_orders_backup_zip() -> tuple[Path, int]:
 
     order_folders = sorted([p for p in ORDERS_DIR.iterdir() if p.is_dir()])
 
-    # Zistíme, koľko rôznych objednávok má rovnaký zákazník, aby sa pri opakovaných objednávkach
-    # v zálohovacom ZIP-e nezlúčili do jedného priečinka bez rozlíšenia.
     customer_batches: dict[str, set[str]] = {}
     folder_info: list[tuple[Path, str, str]] = []
     for folder in order_folders:
@@ -427,7 +425,6 @@ def create_orders_backup_zip() -> tuple[Path, int]:
         for folder, cust_name, batch_id in folder_info:
             safe_cust = _sanitize_zip_folder_name(cust_name)
             if len(customer_batches.get(cust_name, set())) > 1:
-                # Ak má ten istý zákazník viac objednávok z rôznych časov, pridáme dátum/čas objednávky
                 parts = batch_id.split("_")
                 if len(parts) == 2 and len(parts[0]) == 8 and len(parts[1]) == 6:
                     pretty_dt = f"{parts[0][6:8]}.{parts[0][4:6]}.{parts[0][0:4]} {parts[1][0:2]}-{parts[1][2:4]}"
@@ -722,7 +719,7 @@ if "lang" not in st.session_state:
     st.session_state["lang"] = "sk"
 
 # Jeden horný riadok: vľavo logo + fotky nalepené jedna na druhú (od 2 cm od loga po 2 cm od SK), vpravo hore SK / EN
-col_head_main, col_head_lang = st.columns([8.2, 1.8])
+col_head_main, col_head_lang = st.columns([8.4, 1.6])
 with col_head_lang:
     selected_lang = st.radio(
         "Jazyk / Language",
@@ -753,7 +750,7 @@ with col_head_main:
         )
 
     _photo_tags = []
-    for _idx_p, _p_name in enumerate(["header_foto_1.png", "header_foto_2.png", "header_foto_3.png"], start=1):
+    for _idx_p, _p_name in enumerate(["header_foto_1.png", "header_foto_2.png", "header_foto_3.png", "header_foto_4.png"], start=1):
         _p_file = BASE_DIR / _p_name
         if _p_file.exists():
             _pb64 = _hdr_b64_mod.b64encode(_p_file.read_bytes()).decode("ascii")
@@ -776,7 +773,7 @@ with col_head_main:
             flex: 0 0 auto;
         }}
         .majami-logo-img {{
-            width: 260px;
+            width: 230px;
             max-width: 100%;
             height: auto;
             display: block;
@@ -797,7 +794,7 @@ with col_head_main:
                 gap: 0px;
                 margin-left: 2cm;
                 margin-right: 2cm;
-                height: 126px;
+                height: 118px;
                 border-radius: 12px;
                 overflow: hidden;
                 box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
@@ -918,7 +915,6 @@ with tab_customer:
         if st.session_state["rotacia_90"] != 0:
             raw_img = raw_img.rotate(-st.session_state["rotacia_90"], expand=True)
 
-        # Zmenšený náhľad (max 320 px), aby sa celá veľká fotka aj s rámikom zmestila na displej mobilu
         preview_img = raw_img.copy()
         preview_img.thumbnail((320, 320))
 
@@ -929,7 +925,6 @@ with tab_customer:
             st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
             st.rerun()
 
-        # Výpočet predvoleného vycentrovaného rámika (default_coords)
         pw, ph = preview_img.size
         target_ratio = aspect[0] / aspect[1]
         if (pw / ph) > target_ratio:
@@ -939,7 +934,6 @@ with tab_customer:
             def_w = pw
             def_h = int(round(def_w / target_ratio))
 
-        # Ovládanie veľkosti (zoomu) a polohy rámika posuvníkmi (ľahké na mobile aj myši)
         col_zf, _ = st.columns([1, 1])
         with col_zf:
             zoom_frame = st.slider(
@@ -1013,11 +1007,9 @@ with tab_customer:
         eff_dpi_h = (cropped_raw.height / (final_h / DPI)) if final_h else DPI
         eff_dpi = int(round(min(eff_dpi_w, eff_dpi_h)))
 
-        # Výsledný náhľad magnetky
         st.markdown(T["step2_title"])
         preview_placeholder = st.empty()
 
-        # Úprava jasu a kontrastu zabalená v rozbaľovacom paneli pod náhľadom
         with st.expander(T["expander_title"], expanded=False):
             brightness = st.slider(
                 T["brightness"],
@@ -1505,7 +1497,6 @@ with tab_admin:
                             unsafe_allow_html=True,
                         )
 
-        # Zoskupenie nezotlačených položiek podľa zákazníka pre výber pred generovaním PNG
         unprinted_by_customer: dict[str, dict] = {}
         for o in unprinted:
             cust_key = str(o["name"])
