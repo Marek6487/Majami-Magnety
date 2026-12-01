@@ -1281,43 +1281,20 @@ with tab_customer:
     st.markdown(
         """
         <style>
-        div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) {
-            display: flex !important;
-            flex-wrap: wrap !important;
-            align-items: flex-start !important;
-            justify-content: flex-start !important;
-            gap: 0px !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) > div:first-child {
-            flex: 0 0 auto !important;
-            width: auto !important;
-            max-width: 100% !important;
-            min-width: 0 !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) > div:first-child div[data-testid="stNumberInput"] {
+        div[data-testid="stHorizontalBlock"]:has(.majami-qty-marker) > div:first-child div[data-testid="stNumberInput"] {
             width: 195px !important;
             max-width: 195px !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) > div:nth-child(2) {
-            flex: 0 0 auto !important;
-            width: auto !important;
-            max-width: 100% !important;
-            min-width: 0 !important;
-            margin-left: 4cm !important;
-        }
-        @media (max-width: 768px) {
-            div[data-testid="stHorizontalBlock"]:has(.majami-qty-orient-marker) > div:nth-child(2) {
-                margin-left: 0px !important;
-                margin-top: 8px !important;
-            }
+        div[data-testid="stHorizontalBlock"]:has(.majami-uploader-marker) > div:first-child {
+            max-width: 460px !important;
         }
         </style>
         """,
         unsafe_allow_html=True,
     )
-    col1, col2 = st.columns([1, 3])
-    with col1:
-        st.markdown('<div class="majami-qty-orient-marker"></div>', unsafe_allow_html=True)
+    col_qty, _ = st.columns([1, 3])
+    with col_qty:
+        st.markdown('<div class="majami-qty-marker"></div>', unsafe_allow_html=True)
         qty = st.number_input(
             T["qty_label"],
             min_value=1,
@@ -1326,19 +1303,15 @@ with tab_customer:
             step=1,
             key=f"qty_{st.session_state['pocitadlo_nahratia']}",
         )
-    with col2:
-        orient = st.radio(
-            T["orient_label"],
-            options=["portrait", "landscape"],
-            format_func=lambda x: T["orient_portrait"] if x == "portrait" else T["orient_landscape"],
-            horizontal=True,
-        )
 
-    uploaded_file = st.file_uploader(
-        T["upload_label"],
-        type=["jpg", "jpeg", "png", "webp"],
-        key=upload_key,
-    )
+    col_up, _ = st.columns([1.15, 1.85])
+    with col_up:
+        st.markdown('<div class="majami-uploader-marker"></div>', unsafe_allow_html=True)
+        uploaded_file = st.file_uploader(
+            T["upload_label"],
+            type=["jpg", "jpeg", "png", "webp"],
+            key=upload_key,
+        )
 
     if uploaded_file is not None:
         raw_img = Image.open(uploaded_file)
@@ -1351,12 +1324,16 @@ with tab_customer:
         preview_img = raw_img.copy()
         preview_img.thumbnail((320, 320))
 
-        aspect = (69, 94) if orient == "portrait" else (94, 69)
-
         st.markdown(T["step1_title"])
-        if st.button(T["rotate_btn"], key=f"rot_btn_{st.session_state['pocitadlo_nahratia']}"):
-            st.session_state["rotacia_90"] = (st.session_state["rotacia_90"] + 90) % 360
-            st.rerun()
+        orient = st.radio(
+            T["orient_label"],
+            options=["portrait", "landscape"],
+            format_func=lambda x: T["orient_portrait"] if x == "portrait" else T["orient_landscape"],
+            horizontal=True,
+            key=f"orient_{st.session_state['pocitadlo_nahratia']}",
+        )
+
+        aspect = (69, 94) if orient == "portrait" else (94, 69)
 
         # Výpočet predvoleného vycentrovaného rámika (default_coords)
         pw, ph = preview_img.size
