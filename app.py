@@ -1080,9 +1080,50 @@ with tab_customer:
                 border-radius: 8px;
             }
             @media (max-width: 768px) {
+                /* Zobrazí položky košíka 3 vedľa seba aj s kolónkami pod fotkou */
+                div[data-testid="stHorizontalBlock"]:has(.majami-cart-item-marker) {
+                    display: grid !important;
+                    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                    gap: 8px !important;
+                    align-items: start !important;
+                }
+                div[data-testid="stHorizontalBlock"]:has(.majami-cart-item-marker) > div[data-testid="column"],
+                div[data-testid="stHorizontalBlock"]:has(.majami-cart-item-marker) > div[data-testid="stColumn"] {
+                    width: 100% !important;
+                    min-width: 0 !important;
+                    max-width: 100% !important;
+                    flex: none !important;
+                }
+                /* Skryje prázdne doplnkové stĺpce v riadku */
+                div[data-testid="stHorizontalBlock"]:has(.majami-cart-item-marker) > div:not(:has(.majami-cart-item-marker)) {
+                    display: none !important;
+                }
                 .majami-cart-thumb {
-                    width: 66% !important;
-                    max-width: 66% !important;
+                    width: 100% !important;
+                    max-width: 100% !important;
+                    margin-bottom: 4px !important;
+                    border-radius: 6px !important;
+                }
+                /* Zmenší kolónku počtu kusov a tlačidlo Odobrať, aby sadli pod 1/3 šírky */
+                div[data-testid="stHorizontalBlock"]:has(.majami-cart-item-marker) div[data-testid="stNumberInput"] input {
+                    padding: 2px 4px !important;
+                    font-size: 0.82rem !important;
+                    min-height: 28px !important;
+                    height: 28px !important;
+                    text-align: center !important;
+                }
+                div[data-testid="stHorizontalBlock"]:has(.majami-cart-item-marker) div[data-testid="stNumberInput"] button {
+                    padding: 0 5px !important;
+                    min-height: 28px !important;
+                    height: 28px !important;
+                    width: 24px !important;
+                }
+                div[data-testid="stHorizontalBlock"]:has(.majami-cart-item-marker) div[data-testid="stButton"] button {
+                    padding: 3px 4px !important;
+                    font-size: 0.75rem !important;
+                    min-height: 28px !important;
+                    height: auto !important;
+                    line-height: 1.15 !important;
                 }
             }
             </style>
@@ -1100,6 +1141,7 @@ with tab_customer:
                 with cols[idx_in_row]:
                     _cart_b64 = _hdr_b64_mod.b64encode(item["png_bytes"]).decode("ascii")
                     st.markdown(
+                        f'<div class="majami-cart-item-marker"></div>'
                         f'<img src="data:image/png;base64,{_cart_b64}" alt="Magnetka" class="majami-cart-thumb" />',
                         unsafe_allow_html=True,
                     )
