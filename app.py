@@ -134,7 +134,7 @@ def calculate_magnets_price(total_qty: int) -> tuple[float, list[tuple[int, floa
 
 def calculate_order_total(total_qty: int) -> dict:
     magnets_eur, breakdown = calculate_magnets_price(total_qty)
-    free_shipping = magnets_eur > FREE_SHIPPING_THRESHOLD_EUR
+    free_shipping = magnets_eur >= FREE_SHIPPING_THRESHOLD_EUR
     shipping_eur = 0.0 if (total_qty <= 0 or free_shipping) else SHIPPING_COST_EUR
     grand_total_eur = round(magnets_eur + shipping_eur, 2)
     return {
@@ -820,7 +820,7 @@ with tab_customer:
         qty = st.number_input(
             T["qty_label"],
             min_value=1,
-            max_value=20,
+            max_value=100,
             value=1,
             step=1,
             key=f"qty_{st.session_state['pocitadlo_nahratia']}",
@@ -1009,7 +1009,7 @@ with tab_customer:
                     new_item_qty = st.number_input(
                         T["pcs_unit"],
                         min_value=1,
-                        max_value=20,
+                        max_value=100,
                         value=int(item["qty"]),
                         step=1,
                         key=f"cart_qty_{item['uid']}",
@@ -1405,13 +1405,55 @@ with tab_admin:
                     with cols[i]:
                         st.image(str(s["img_path"]), caption=f"Poz. {pos_num}: {s['label']}", use_container_width=True)
 
-        if all_for_sheet and any(p.exists() for p in TEMPLATE_PATHS.values()):
+        # Zoskupenie nezotlačených položiek podľa zákazníka pre výber pred generovaním PNG
+        unprinted_by_customer: dict[str, dict] = {}
+        for o in unprinted:
+            cust_key = str(o["name"])
+            if cust_key not in unprinted_by_customer:
+                unprinted_by_customer[cust_key] = {
+                    "name": cust_key,
+                    "pcs": 0,
+                    "items": [],
+                }
+            unprinted_by_customer[cust_key]["pcs"] += int(o["qty"])
+            unprinted_by_customer[cust_key]["items"].append(o)
+
+        selected_sheet_items: list[dict] = []
+        if unprinted_by_customer:
+            st.markdown("**Vyber zákazníkov na vygenerovanie tlačového PNG:**")
+            for cust_idx, (cust_key, c_info) in enumerate(unprinted_by_customer.items()):
+                chk_key = f"gen_png_cust_{cust_idx}_{cust_key}"
+                if chk_key not in st.session_state:
+                    st.session_state[chk_key] = True
+                is_cust_selected = st.checkbox(
+                    f"{c_info['name']} — {c_info['pcs']} ks",
+                    key=chk_key,
+                )
+                if is_cust_selected:
+                    total_for_name = c_info["pcs"]
+                    seen_idx = 0
+                    for o in c_info["items"]:
+                        for _ in range(int(o["qty"])):
+                            seen_idx += 1
+                            label = (
+                                f"{o['name']}"
+                                if total_for_name == 1
+                                else f"{o['name']} ({seen_idx}/{total_for_name})"
+                            )
+                            selected_sheet_items.append({
+                                "order_id": o["id"],
+                                "label": label,
+                                "img_path": o["img_path"],
+                                "orient": o["orient"],
+                            })
+
+        if selected_sheet_items and any(p.exists() for p in TEMPLATE_PATHS.values()):
             if st.button("🖨️ Vygenerovať tlačové PNG (A4 - 300 DPI)", type="primary"):
-                png_data, file_name, mime_type = render_multi_page_a4_png(all_for_sheet)
+                png_data, file_name, mime_type = render_multi_page_a4_png(selected_sheet_items)
                 st.session_state["last_png_data"] = png_data
                 st.session_state["last_png_name"] = file_name
                 st.session_state["last_png_mime"] = mime_type
-                st.session_state["last_png_slots"] = all_for_sheet
+                st.session_state["last_png_slots"] = selected_sheet_items
 
         if "last_png_data" in st.session_state:
             st.download_button(
