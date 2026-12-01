@@ -360,10 +360,10 @@ def create_orders_backup_zip() -> tuple[Path, int]:
     return zip_path, len(order_folders)
 
 
-def delete_printed_orders(orders_list: list[dict]) -> int:
+def delete_printed_orders(orders_list: list[dict], allowed_ids: set[str] | None = None) -> int:
     deleted_count = 0
     for o in orders_list:
-        if o.get("printed"):
+        if o.get("printed") and (allowed_ids is None or str(o["id"]) in allowed_ids):
             order_dir = ORDERS_DIR / str(o["id"])
             if order_dir.exists() and order_dir.is_dir():
                 shutil.rmtree(order_dir)
@@ -1301,29 +1301,80 @@ with tab_admin:
 
         st.divider()
         st.markdown("Zoznam všetkých prijatých objednávok:")
-        for o in orders[:30]:
-            c1, c2, c3, c4 = st.columns([1, 4, 2, 2])
-            with c1:
-                st.image(str(o["img_path"]), width=64)
-            with c2:
-                st.markdown(f"**{o['name']}** ({o['qty']} ks)")
-                details = []
-                if o.get("phone"):
-                    details.append(f"📞 {o['phone']}")
-                if o.get("email"):
-                    details.append(f"✉️ {o['email']}")
-                if o.get("address"):
-                    details.append(f"📦 {o['address']}")
-                if details:
-                    st.caption(" | ".join(details))
-                st.caption(f"Čas: {o['time']}")
-            with c3:
-                st.write("🟢 Vytlačené" if o["printed"] else "🟡 Čaká na tlač")
-            with c4:
-                if o["printed"]:
-                    if st.button("Vrátiť do tlače", key=f"re_{o['id']}"):
-                        mark_printed(o["id"], False)
-                        st.rerun()
+
+        # Zoskupenie jednotlivých fotiek do objednávok (rovnaký časový prefix YYYYMMDD_HHMMSS + meno zákazníka)
+        grouped_orders_map: dict[str, dict] = {}
+        for o in orders:
+            parts = str(o["id"]).split("_")
+            batch_prefix = f"{parts[0]}_{parts[1]}" if len(parts) >= 2 else str(o["id"])
+            grp_key = f"{batch_prefix}__{o['name']}"
+            if grp_key not in grouped_orders_map:
+                grouped_orders_map[grp_key] = {
+                    "grp_key": grp_key,
+                    "name": o["name"],
+                    "phone": o.get("phone", ""),
+                    "email": o.get("email", ""),
+                    "address": o.get("address", ""),
+                    "time": o.get("time", ""),
+                    "items": [],
+                }
+            grouped_orders_map[grp_key]["items"].append(o)
+
+        grouped_orders = list(grouped_orders_map.values())
+        selected_printed_item_ids: set[str] = set()
+        selected_printed_orders_count = 0
+        selected_unprinted_orders_count = 0
+
+        for grp in grouped_orders[:30]:
+            grp_items = grp["items"]
+            total_grp_pcs = sum(it["qty"] for it in grp_items)
+            all_printed = all(it["printed"] for it in grp_items)
+            any_printed = any(it["printed"] for it in grp_items)
+            status_icon = "🟢" if all_printed else ("🟠" if any_printed else "🟡")
+
+            chk_col, exp_col = st.columns([0.06, 0.94])
+            with chk_col:
+                is_checked = st.checkbox(
+                    f"Vybrať objednávku {grp['name']}",
+                    key=f"sel_ord_{grp['grp_key']}",
+                    label_visibility="collapsed",
+                )
+            with exp_col:
+                expander_label = f"{status_icon} {grp['name']} ({len(grp_items)} fotiek, {total_grp_pcs} ks)"
+                with st.expander(expander_label, expanded=False):
+                    details = []
+                    if grp.get("phone"):
+                        details.append(f"📞 {grp['phone']}")
+                    if grp.get("email"):
+                        details.append(f"✉️ {grp['email']}")
+                    if grp.get("address"):
+                        details.append(f"📦 {grp['address']}")
+                    if grp.get("time"):
+                        details.append(f"🕒 {grp['time']}")
+                    if details:
+                        st.caption(" | ".join(details))
+
+                    for it in grp_items:
+                        ic1, ic2, ic3, ic4 = st.columns([1, 3, 2, 2])
+                        with ic1:
+                            st.image(str(it["img_path"]), width=64)
+                        with ic2:
+                            st.markdown(f"**{it['qty']} ks** ({'na výšku' if it['orient'] == 'portrait' else 'na šírku'})")
+                        with ic3:
+                            st.write("🟢 Vytlačené" if it["printed"] else "🟡 Čaká na tlač")
+                        with ic4:
+                            if it["printed"]:
+                                if st.button("Vrátiť do tlače", key=f"re_{it['id']}"):
+                                    mark_printed(it["id"], False)
+                                    st.rerun()
+
+            if is_checked:
+                printed_in_grp = [str(it["id"]) for it in grp_items if it["printed"]]
+                if printed_in_grp:
+                    selected_printed_item_ids.update(printed_in_grp)
+                    selected_printed_orders_count += 1
+                if not all_printed:
+                    selected_unprinted_orders_count += 1
 
         st.divider()
         st.markdown("### Zálohovanie prijatých fotiek")
@@ -1331,28 +1382,34 @@ with tab_admin:
         st.markdown("### Čistenie už vytlačených objednávok")
 
         printed_orders = [o for o in orders if o.get("printed")]
-        st.write(f"Pripravených na vymazanie (už vytlačené): {len(printed_orders)}")
+        st.write(f"Zaškrtnuté vytlačené objednávky na vymazanie: **{selected_printed_orders_count}** (položiek: {len(selected_printed_item_ids)})")
+        if selected_unprinted_orders_count > 0:
+            st.caption("Poznámka: Nevytlačené položky sa nevymažú – vymažú sa len už vytlačené.")
 
-        def _run_delete_printed():
-            removed_cnt = delete_printed_orders(printed_orders)
+        def _run_delete_selected_printed():
+            removed_cnt = delete_printed_orders(printed_orders, allowed_ids=selected_printed_item_ids)
             st.session_state["deleted_printed_count"] = removed_cnt
             st.session_state["confirm_delete_printed"] = False
+            for grp in grouped_orders[:30]:
+                k = f"sel_ord_{grp['grp_key']}"
+                if k in st.session_state:
+                    st.session_state[k] = False
 
         if st.session_state.get("deleted_printed_count"):
-            st.success(f"Vymazaných {st.session_state.pop('deleted_printed_count')} už vytlačených objednávok.")
+            st.success(f"Vymazaných {st.session_state.pop('deleted_printed_count')} už vytlačených položiek zo zaškrtnutých objednávok.")
 
-        if printed_orders:
+        if selected_printed_item_ids:
             confirm_delete = st.checkbox(
-                "Potvrdzujem, že mám zálohu a chcem zmazať už vytlačené objednávky z priečinka objednávok",
+                "Potvrdzujem, že mám zálohu a chcem zmazať len zaškrtnuté vytlačené objednávky",
                 key="confirm_delete_printed",
             )
             st.button(
-                "🗑️ Vymazať už vytlačené objednávky",
+                "🗑️ Vymazať zaškrtnuté vytlačené objednávky",
                 disabled=not confirm_delete,
-                on_click=_run_delete_printed,
+                on_click=_run_delete_selected_printed,
             )
         else:
-            st.caption("Momentálne nie sú žiadne vytlačené objednávky na zmazanie.")
+            st.caption("Zaškrtni okienko pri vytlačenej objednávke v zozname vyššie, ktorú chceš vymazať.")
 
         if st.button("💾 Vytvoriť zálohu všetkých objednávok (.zip)"):
             zip_path, count_folders = create_orders_backup_zip()
