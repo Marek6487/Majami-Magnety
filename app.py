@@ -2,6 +2,8 @@ import io
 import os
 import shutil
 import time
+import urllib.parse
+import urllib.request
 import uuid
 import zipfile
 from datetime import datetime
@@ -18,6 +20,46 @@ ADMIN_TOKEN = "Majami198521"
 
 if st.query_params.get("admin") == ADMIN_TOKEN:
     st.session_state["admin_authenticated"] = True
+
+
+def send_telegram_order_notification(summary_text: str) -> tuple[bool, str]:
+    token = ""
+    chat_id = ""
+    try:
+        if "TELEGRAM_BOT_TOKEN" in st.secrets:
+            token = str(st.secrets["TELEGRAM_BOT_TOKEN"]).strip()
+        if "TELEGRAM_CHAT_ID" in st.secrets:
+            chat_id = str(st.secrets["TELEGRAM_CHAT_ID"]).strip()
+    except Exception:
+        pass
+
+    if not token:
+        token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not chat_id:
+        chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+    if not token or not chat_id:
+        return False, "Chýba TELEGRAM_BOT_TOKEN alebo TELEGRAM_CHAT_ID v Secrets."
+
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = urllib.parse.urlencode({
+        "chat_id": chat_id,
+        "text": summary_text,
+    }).encode("utf-8")
+
+    try:
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            if 200 <= resp.status < 300:
+                return True, "OK"
+            return False, f"HTTP {resp.status}"
+    except Exception as e:
+        return False, str(e)
 
 
 def make_qr_png_bytes(url: str) -> bytes:
@@ -1079,6 +1121,29 @@ with tab_customer:
                         "printed=false",
                     ])
                     (order_folder / "meta.txt").write_text(meta_content, encoding="utf-8")
+
+                calc_summary = calculate_order_total(celkom_ks)
+                suma_str = "Individuálna" if is_pickup else format_eur(calc_summary["grand_total_eur"])
+                doprava_str = "Väčší odber" if is_pickup else ("Zadarmo (nad 50,00 €)" if calc_summary["free_shipping"] else format_eur(calc_summary["shipping_eur"]))
+                tg_lines = [
+                    "🧲 Nová objednávka – Majami studio",
+                    f"Čas: {now_str}",
+                    f"Zákazník: {clean_name}",
+                    f"Počet fotiek: {len(kosik)} | Spolu: {celkom_ks} ks",
+                    f"Spôsob prevzatia: {'Väčší odber' if is_pickup else 'Poštou'}",
+                    f"Poštovné: {doprava_str}",
+                    f"Suma: {suma_str}",
+                ]
+                if clean_phone:
+                    tg_lines.append(f"Telefón: {clean_phone}")
+                if clean_email:
+                    tg_lines.append(f"E-mail: {clean_email}")
+                if clean_address:
+                    tg_lines.append(f"Adresa: {clean_address}")
+
+                tg_ok, tg_err = send_telegram_order_notification("\n".join(tg_lines))
+                if not tg_ok:
+                    st.session_state["tg_last_warning"] = tg_err
 
                 st.session_state["kosik_fotiek"] = []
                 st.session_state["pocitadlo_nahratia"] += 1
