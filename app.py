@@ -439,7 +439,7 @@ def _render_packeta_leaflet_map(center_lat: float, center_lon: float, points: li
 
 # --- CENÍK A POŠTOVNÉ ---
 SHIPPING_COST_EUR = 3.50
-FREE_SHIPPING_THRESHOLD_EUR = 50.00
+FREE_SHIPPING_THRESHOLD_EUR = 35.00
 
 
 def format_eur(val: float) -> str:
@@ -507,7 +507,7 @@ def render_price_table_html(lang: str) -> str:
             ("from 10 pcs", "€25.00 / €2.50 / pc"),
             ("from 40 pcs", "€80.00 / €2.00 / pc"),
         ]
-        ship_line = "<strong>Shipping:</strong> €3.50 (free over €50.00)<br><strong>Larger orders:</strong> individual price"
+        ship_line = "<strong>Shipping:</strong> €3.50 (free over €35.00)<br><strong>Larger orders:</strong> individual price"
         hdr_qty, hdr_price = "Quantity", "Price"
     else:
         rows = [
@@ -517,7 +517,7 @@ def render_price_table_html(lang: str) -> str:
             ("od 10 ks", "25,00 € / 2,50 € / ks"),
             ("od 40 ks", "80,00 € / 2,00 € / ks"),
         ]
-        ship_line = "<strong>Poštovné:</strong> 3,50 € (nad 50,00 € zadarmo)<br><strong>Väčší odber:</strong> cena individuálna"
+        ship_line = "<strong>Poštovné:</strong> 3,50 € (nad 35,00 € zadarmo)<br><strong>Väčší odber:</strong> cena individuálna"
         hdr_qty, hdr_price = "Počet", "Cena"
 
     tr_html = "".join(
@@ -582,12 +582,12 @@ TEXTS = {
         "pcs_unit": "ks",
         "remove_btn": "🗑️ Odobrať",
         "price_list_title": "💶 Cenník magnetiek",
-        "price_list_items": "• 1 ks = 3,50 €  |  • 3 ks = 10,00 €  |  • 5 ks = 15,00 €  |  • 10 ks = 25,00 €  |  • 40 ks = 80,00 €\n• Poštovné: 3,50 € (pri objednávke nad 50,00 € poštovné zadarmo)",
+        "price_list_items": "• 1 ks = 3,50 €  |  • 3 ks = 10,00 €  |  • 5 ks = 15,00 €  |  • 10 ks = 25,00 €  |  • 40 ks = 80,00 €\n• Poštovné: 3,50 € (pri objednávke nad 35,00 € poštovné zadarmo)",
         "summary_header": "**Celková suma objednávky:**",
         "summary_magnets": "Magnetky ({pcs} ks)",
         "delivery_label": "Spôsob prevzatia",
-        "delivery_post": "Poštou (3,50 €, nad 50,00 € zadarmo)",
-        "delivery_packeta": "Packeta / Z-BOX (3,50 €, nad 50,00 € zadarmo)",
+        "delivery_post": "Poštou (3,50 €, nad 35,00 € zadarmo)",
+        "delivery_packeta": "Packeta / Z-BOX (3,50 €, nad 35,00 € zadarmo)",
         "delivery_pickup": "Osobný odber (0,00 €)",
         "packeta_header": "**Výber Z-BOXu / výdajného miesta Packeta na mape:**",
         "packeta_search_label": "Vyhľadať mesto, obec alebo PSČ na mape",
@@ -595,12 +595,12 @@ TEXTS = {
         "packeta_search_btn": "🔍 Načítať body na mape",
         "packeta_selected_label": "Vybraný Z-BOX / výdajné miesto Packeta",
         "packeta_selected_ph": "Kliknite na bod na mape alebo vpíšte názov a adresu Z-BOXu (napr. Z-BOX Topoľčany, Krušovská)",
-        "packeta_banner": "📦 Zvolili ste dopravu Packeta / Z-BOX (3,50 €, nad 50,00 € zadarmo).",
+        "packeta_banner": "📦 Zvolili ste dopravu Packeta / Z-BOX (3,50 €, nad 35,00 € zadarmo).",
         "summary_shipping": "Poštovné",
-        "summary_free_shipping": "Zadarmo (nad 50,00 €)",
+        "summary_free_shipping": "Zadarmo (nad 35,00 €)",
         "summary_individual": "Individuálna",
         "summary_total": "Výsledná suma na úhradu",
-        "free_shipping_banner": "🎉 Máte objednávku nad 50,00 € – poštovné máte zadarmo a nezapočítava sa do výslednej sumy.",
+        "free_shipping_banner": "🎉 Máte objednávku nad 35,00 € – poštovné máte zadarmo a nezapočítava sa do výslednej sumy.",
         "pickup_banner": "🤝 Zvolili ste osobný odber – poštovné sa nepripočítava (0,00 €).",
         "contact_header": "**Údaje pre odoslanie a kontakt:**",
         "name_label": "Meno a priezvisko *",
@@ -654,12 +654,12 @@ TEXTS = {
         "pcs_unit": "pcs",
         "remove_btn": "🗑️ Remove",
         "price_list_title": "💶 Magnet Price List",
-        "price_list_items": "• 1 pc = €3.50  |  • 3 pcs = €10.00  |  • 5 pcs = €15.00  |  • 10 pcs = €25.00  |  • 40 pcs = €80.00\n• Shipping: €3.50 (free shipping over €50.00)",
+        "price_list_items": "• 1 pc = €3.50  |  • 3 pcs = €10.00  |  • 5 pcs = €15.00  |  • 10 pcs = €25.00  |  • 40 pcs = €80.00\n• Shipping: €3.50 (free shipping over €35.00)",
         "summary_header": "**Order Total Summary:**",
         "summary_magnets": "Magnets ({pcs} pcs)",
         "delivery_label": "Delivery method",
-        "delivery_post": "Post (€3.50, free over €50.00)",
-        "delivery_packeta": "Packeta / Z-BOX (€3.50, free over €50.00)",
+        "delivery_post": "Post (€3.50, free over €35.00)",
+        "delivery_packeta": "Packeta / Z-BOX (€3.50, free over €35.00)",
         "delivery_pickup": "Personal pickup (€0.00)",
         "packeta_header": "**Select Packeta Z-BOX / pickup point on the map:**",
         "packeta_search_label": "Search city, town, or postal code on the map",
@@ -667,12 +667,12 @@ TEXTS = {
         "packeta_search_btn": "🔍 Load points on map",
         "packeta_selected_label": "Selected Packeta Z-BOX / pickup point",
         "packeta_selected_ph": "Click a pin on the map or enter the Z-BOX name and address",
-        "packeta_banner": "📦 You selected Packeta / Z-BOX delivery (€3.50, free over €50.00).",
+        "packeta_banner": "📦 You selected Packeta / Z-BOX delivery (€3.50, free over €35.00).",
         "summary_shipping": "Shipping",
-        "summary_free_shipping": "Free (over €50.00)",
+        "summary_free_shipping": "Free (over €35.00)",
         "summary_individual": "Individual",
         "summary_total": "Total to pay",
-        "free_shipping_banner": "🎉 Your order is over €50.00 – shipping is free and not included in the total.",
+        "free_shipping_banner": "🎉 Your order is over €35.00 – shipping is free and not included in the total.",
         "pickup_banner": "🤝 You selected personal pickup – no shipping fee is added (€0.00).",
         "contact_header": "**Shipping & contact details:**",
         "name_label": "Full name *",
@@ -1898,7 +1898,7 @@ with tab_customer:
 
                 calc_summary = calculate_order_total(celkom_ks)
                 suma_str = format_eur(effective_total_eur)
-                doprava_str = "Osobný odber (0,00 €)" if is_pickup else ("Zadarmo (nad 50,00 €)" if calc_summary["free_shipping"] else format_eur(calc_summary["shipping_eur"]))
+                doprava_str = "Osobný odber (0,00 €)" if is_pickup else ("Zadarmo (nad 35,00 €)" if calc_summary["free_shipping"] else format_eur(calc_summary["shipping_eur"]))
                 tg_lines = [
                     "🧲 Nová objednávka – Majami studio",
                     f"VS: {_vs_code}",
